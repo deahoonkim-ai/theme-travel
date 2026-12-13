@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>테마 여행 — 선사유적 · 고분 · 동굴 · 공룡발자국 · 강 발원지 지도</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    }
+    #map {
+      height: calc(100vh - 64px);
+      min-height: 520px;
+      width: 100%;
+      z-index: 1;
+    }
+    .custom-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 12px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      cursor: pointer;
+    }
+    .custom-pin:hover {
+      transform: scale(1.16);
+      z-index: 999 !important;
+    }
+    .custom-pin.active-pin {
+      transform: scale(1.26);
+      box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.9), 0 6px 16px rgba(15, 23, 42, 0.4);
+      z-index: 1000 !important;
+    }
+    .custom-pin.in-plan {
+      border-color: #FDE047;
+    }
+    .leaflet-tooltip.spot-tooltip {
+      background: rgba(15, 23, 42, 0.92);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+    .leaflet-tooltip-top.spot-tooltip::before {
+      border-top-color: rgba(15, 23, 42, 0.92);
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 overflow-x-hidden">
+
+  <!-- Top Header -->
+  <header class="h-16 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-2 sticky top-0 z-40">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button id="btn-toggle-sidebar" type="button" aria-label="목록 열기/닫기"
+        class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 shrink-0">
+        <i data-lucide="panel-left" class="w-5 h-5"></i>
+      </button>
+      <span class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 shrink-0">
+        테마 여행
+      </span>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">
+          선사유적 · 고분 · 동굴 · 공룡 · 강 발원지 지도
+        </h1>
+        <p class="hidden lg:block text-xs text-slate-500 truncate">
+          인류 이전의 자연과 고대사 탐험 23선 · 방문 팁 · 인근 백년가게 가이드
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button id="btn-reset-map" type="button"
+        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+        <i data-lucide="maximize-2" class="w-4 h-4"></i>
+        <span class="hidden sm:inline">전국 보기</span>
+      </button>
+      <button id="btn-open-myplan" type="button"
+        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 transition">
+        <i data-lucide="route" class="w-4 h-4"></i>
+        <span>내 코스</span>
+        <span id="header-plan-count" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-xs bg-amber-400 text-slate-950 font-bold">0</span>
+      </button>
+      <button id="btn-open-share" type="button"
+        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
+        <i data-lucide="share-2" class="w-4 h-4"></i>
+        <span class="hidden sm:inline">공유 · 임베드</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Layout -->
+  <div class="relative flex flex-col md:flex-row" style="height: calc(100vh - 64px); min-height: 520px;">
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar"
+      class="fixed md:static inset-y-16 left-0 z-30 w-[88vw] max-w-[390px] md:w-[375px] lg:w-[405px] bg-white border-r border-slate-200 flex flex-col h-[calc(100vh-64px)] transition-transform duration-200 -translate-x-full md:translate-x-0 shadow-xl md:shadow-none">
+
+      <!-- Sidebar Tabs -->
+      <div class="grid grid-cols-3 border-b border-slate-200 bg-slate-50/70 p-1.5 gap-1 shrink-0">
+        <button type="button" data-tab="explore"
+          class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 bg-white text-slate-900 shadow-sm">
+          <i data-lucide="compass" class="w-4 h-4"></i>
+          <span>명소 탐색</span>
+        </button>
+        <button type="button" data-tab="courses"
+          class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="map" class="w-4 h-4"></i>
+          <span>추천 코스</span>
+        </button>
+        <button type="button" data-tab="myplan"
+          class="tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="bookmark" class="w-4 h-4"></i>
+          <span>내 코스</span>
+          <span id="tab-plan-count" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">0</span>
+        </button>
+      </div>
+
+      <!-- TAB 1: Explore -->
+      <div id="panel-explore" class="flex-1 flex flex-col min-h-0">
+        <div class="p-3.5 border-b border-slate-200 space-y-2.5 shrink-0">
+          <!-- Search -->
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="search-input" type="text" placeholder="유적, 동굴, 공룡, 백년가게 검색 (예: 반구대, 고수동굴)"
+              class="w-full pl-9 pr-8 py-2 text-sm rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition" />
+            <button id="btn-clear-search" type="button" aria-label="검색어 지우기"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Category Filter Pills (5 Categories) -->
+          <div id="category-filters" class="flex flex-wrap gap-1.5">
+            <button type="button" data-cat="all"
+              class="cat-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-slate-900 text-white border-slate-900">
+              전체 <span class="opacity-80">23</span>
+            </button>
+            <button type="button" data-cat="prehistoric"
+              class="cat-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-white text-slate-700 border-slate-200">
+              <span class="inline-block w-2 h-2 rounded-full mr-1" style="background:#DC2626"></span>선사·암각화 <span class="opacity-75">6</span>
+            </button>
+            <button type="button" data-cat="tomb"
+              class="cat-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-white text-slate-700 border-slate-200">
+              <span class="inline-block w-2 h-2 rounded-full mr-1" style="background:#7C3AED"></span>고분·벽화 <span class="opacity-75">5</span>
+            </button>
+            <button type="button" data-cat="cave"
+              class="cat-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-white text-slate-700 border-slate-200">
+              <span class="inline-block w-2 h-2 rounded-full mr-1" style="background:#0F766E"></span>동굴 <span class="opacity-75">5</span>
+            </button>
+            <button type="button" data-cat="dino"
+              class="cat-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-white text-slate-700 border-slate-200">
+              <span class="inline-block w-2 h-2 rounded-full mr-1" style="background:#D97706"></span>공룡 <span class="opacity-75">4</span>
+            </button>
+            <button type="button" data-cat="river"
+              class="cat-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-white text-slate-700 border-slate-200">
+              <span class="inline-block w-2 h-2 rounded-full mr-1" style="background:#2563EB"></span>강 발원지 <span class="opacity-75">3</span>
+            </button>
+          </div>
+
+          <!-- Region Select + Baeknyeon Filter + Result Count -->
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5">
+              <select id="region-select"
+                class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                <option value="all">전체 권역</option>
+                <option value="수도권">수도권 (서울·인천·경기)</option>
+                <option value="강원">강원권</option>
+                <option value="충청">충청권</option>
+                <option value="전라">전라권</option>
+                <option value="경상·부산·울산">경상·부산·울산권</option>
+                <option value="제주">제주권</option>
+              </select>
+              <button id="btn-filter-baeknyeon" type="button"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:border-amber-400 transition">
+                <i data-lucide="award" class="w-3.5 h-3.5 text-amber-500"></i>
+                <span>백년가게 연계</span>
+              </button>
+            </div>
+            <span id="explore-result-count" class="text-xs text-slate-500 font-medium">23곳 표시 중</span>
+          </div>
+        </div>
+
+        <!-- Spot List -->
+        <div id="spot-list" class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-2"></div>
+      </div>
+
+      <!-- TAB 2: Curated Courses -->
+      <div id="panel-courses" class="hidden flex-1 flex flex-col min-h-0">
+        <div class="p-3.5 border-b border-slate-200 bg-slate-50/50 shrink-0">
+          <p class="text-xs text-slate-600 leading-relaxed">
+            아이와 함께하는 체험 학습이나 역사·지질 답사에 맞춘 추천 코스입니다. 선택하면 지도에 동선이 연결됩니다.
+          </p>
+        </div>
+        <div id="course-list" class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-3"></div>
+      </div>
+
+      <!-- TAB 3: My Plan -->
+      <div id="panel-myplan" class="hidden flex-1 flex flex-col min-h-0">
+        <div class="p-3.5 border-b border-slate-200 bg-slate-50/50 space-y-2 shrink-0">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">나만의 역사·자연 탐험 코스</h2>
+              <p id="myplan-summary" class="text-xs text-slate-500 mt-0.5">선택된 명소가 없습니다.</p>
+            </div>
+            <button id="btn-clear-plan" type="button"
+              class="text-xs text-rose-600 hover:text-rose-700 font-medium px-2 py-1 rounded hover:bg-rose-50 transition">
+              초기화
+            </button>
+          </div>
+          <div class="flex gap-2">
+            <button id="btn-show-myroute" type="button"
+              class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
+              <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+              <span>지도에 동선 보기</span>
+            </button>
+            <button id="btn-copy-plan" type="button"
+              class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition disabled:opacity-40 disabled:cursor-not-allowed">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>일정 텍스트 복사</span>
+            </button>
+          </div>
+        </div>
+        <div id="myplan-list" class="flex-1 overflow-y-auto scrollbar-thin p-3 space-y-2"></div>
+      </div>
+    </aside>
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" class="hidden fixed inset-0 top-16 bg-slate-900/40 z-20 md:hidden"></div>
+
+    <!-- Right Map Area -->
+    <main class="flex-1 relative bg-slate-100">
+      <div id="map"></div>
+
+      <!-- Floating Top-Right Legend -->
+      <div class="absolute top-3 right-3 z-[400] bg-white/95 backdrop-blur border border-slate-200 rounded-xl shadow-md px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-700 max-w-[260px] sm:max-w-none">
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#DC2626"></span>선사·암각화</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#7C3AED"></span>고분·벽화</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#0F766E"></span>동굴</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#D97706"></span>공룡</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:#2563EB"></span>강 발원지</span>
+      </div>
+
+      <!-- Active Route Banner -->
+      <div id="route-banner"
+        class="hidden absolute top-14 right-3 z-[400] bg-slate-900/95 text-white rounded-xl shadow-lg px-3.5 py-2.5 max-w-xs flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p id="route-banner-title" class="text-xs font-bold truncate"></p>
+          <p id="route-banner-meta" class="text-[11px] text-slate-300 mt-0.5"></p>
+        </div>
+        <button id="btn-clear-route" type="button" aria-label="동선 지우기"
+          class="text-slate-300 hover:text-white p-1 rounded-lg hover:bg-white/10 shrink-0">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Floating Spot Detail Mini-Guide Card (3 Tabs) -->
+      <div id="detail-card"
+        class="hidden absolute bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:w-[420px] z-[450] bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[75vh]">
+        <div id="detail-accent" class="h-1.5 w-full shrink-0"></div>
+
+        <!-- Card Header -->
+        <div class="px-4 pt-3.5 pb-2.5 border-b border-slate-100 shrink-0">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span id="detail-cat-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold text-white"></span>
+                <span id="detail-region" class="text-xs font-medium text-slate-500"></span>
+              </div>
+              <h3 id="detail-name" class="text-lg font-bold text-slate-900 mt-1"></h3>
+            </div>
+            <button id="btn-close-detail" type="button" aria-label="상세 닫기"
+              class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition shrink-0">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Detail 3-Tab Switcher -->
+          <div class="grid grid-cols-3 gap-1 mt-3 p-1 rounded-xl bg-slate-100">
+            <button type="button" data-dtab="overview"
+              class="dtab-btn py-1.5 px-2 rounded-lg text-xs font-semibold transition bg-white text-slate-900 shadow-xs">
+              소개 · 팁
+            </button>
+            <button type="button" data-dtab="baeknyeon"
+              class="dtab-btn py-1.5 px-2 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+              <span>백년가게</span>
+              <span id="detail-baeknyeon-count" class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">0</span>
+            </button>
+            <button type="button" data-dtab="nearby"
+              class="dtab-btn py-1.5 px-2 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+              <span>주변 명소</span>
+              <span id="detail-nearby-count" class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Card Body (Scrollable) -->
+        <div class="p-4 overflow-y-auto scrollbar-thin flex-1">
+          <!-- Tab 1: Overview & Tips -->
+          <div id="dpanel-overview" class="space-y-3">
+            <p id="detail-desc" class="text-sm text-slate-700 leading-relaxed"></p>
+
+            <div class="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 space-y-1.5">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-600"></i>
+                <span>실전 방문 팁</span>
+              </div>
+              <ul id="detail-tips-list" class="text-xs text-amber-950/90 space-y-1 list-disc pl-4 leading-relaxed"></ul>
+            </div>
+
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1 text-xs text-slate-600">
+              <div class="flex items-start gap-2">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0"></i>
+                <span id="detail-address"></span>
+              </div>
+              <div class="flex items-center gap-2">
+                <i data-lucide="navigation" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                <span id="detail-coords" class="font-mono text-[11px] text-slate-500"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Baeknyeon Gage -->
+          <div id="dpanel-baeknyeon" class="hidden space-y-2.5"></div>
+
+          <!-- Tab 3: Nearby Attractions -->
+          <div id="dpanel-nearby" class="hidden space-y-2.5"></div>
+        </div>
+
+        <!-- Card Footer Actions -->
+        <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/70 flex items-center gap-2 shrink-0">
+          <button id="btn-detail-plan-toggle" type="button"
+            class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition">
+          </button>
+          <a id="detail-gmaps-link" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer"
+            class="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            <span>구글 지도</span>
+          </a>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Share & Blog Embed Modal -->
+  <div id="share-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="share-2" class="w-5 h-5 text-indigo-600"></i>
+          <h2 class="text-base font-bold text-slate-900">GitHub 업로드 &amp; 티스토리 삽입 안내</h2>
+        </div>
+        <button id="btn-close-share" type="button" aria-label="모달 닫기"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-sm text-slate-700 max-h-[75vh] overflow-y-auto">
+        <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100 space-y-1.5">
+          <p class="font-bold text-emerald-950 text-xs">1단계. GitHub 저장소에 파일 추가</p>
+          <p class="text-xs text-emerald-900 leading-relaxed">
+            기존 저장소에 <code class="px-1 py-0.5 rounded bg-white text-emerald-700">2-prehistoric-caves.html</code> 이름으로 업로드하면 1~2분 뒤 바로 웹 주소가 열립니다.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <p class="font-bold text-slate-900 text-xs">2단계. 티스토리 HTML 모드 삽입 코드</p>
+            <button id="btn-copy-embed" type="button"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>코드 복사</span>
+            </button>
+          </div>
+          <pre id="embed-code" class="p-3 rounded-xl bg-slate-900 text-slate-100 text-[11px] font-mono overflow-x-auto leading-relaxed">&lt;iframe src="https://내아이디.github.io/저장소이름/2-prehistoric-caves.html" width="100%" height="700" style="border:1px solid #e2e8f0; border-radius:14px;" loading="lazy"&gt;&lt;/iframe&gt;</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast"
+    class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-[600] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-xl opacity-0 translate-y-2 transition-all duration-200">
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Verified Dataset (23 Spots across 5 Categories)
+    // =========================================================================
+    const CATEGORIES = {
+      prehistoric: { label: '선사·암각화', color: '#DC2626', badgeBg: '#DC2626', lightBg: '#FEF2F2', textColor: '#B91C1C' },
+      tomb:        { label: '고분·벽화',   color: '#7C3AED', badgeBg: '#7C3AED', lightBg: '#F5F3FF', textColor: '#6D28D9' },
+      cave:        { label: '동굴 탐사',   color: '#0F766E', badgeBg: '#0F766E', lightBg: '#F0FDFA', textColor: '#0F766E' },
+      dino:        { label: '공룡 발자국', color: '#D97706', badgeBg: '#D97706', lightBg: '#FFFBEB', textColor: '#B45309' },
+      river:       { label: '강 발원지',   color: '#2563EB', badgeBg: '#2563EB', lightBg: '#EFF6FF', textColor: '#1D4ED8' }
+    };
+
+    const SPOTS = [
+      // 1. 선사·암각화 (6)
+      {
+        id: 'pr-1', num: 1, category: 'prehistoric', regionGroup: '수도권', region: '인천 강화군',
+        name: '강화 부근리 지석묘', lat: 37.77306, lng: 126.43750,
+        address: '인천광역시 강화군 하점면 부근리 317',
+        desc: '유네스코 세계문화유산으로 등재된 청동기시대 대표 탁자식(북방식) 고인돌(사적 제137호). 덮개돌 길이 6.5m, 너비 5.2m의 웅장한 화강암 거석입니다.',
+        tips: [
+          '고인돌 공원 바로 옆 강화역사박물관을 함께 관람하면 청동기 생활상과 출토 유물을 입체적으로 이해할 수 있습니다.',
+          '넓은 잔디 공원 형태라 아이와 함께 여유롭게 산책하며 사진 찍기 좋습니다.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '강화역사박물관', note: '지석묘 바로 옆 강화의 선사~근대 유물 전시관' },
+          { name: '강화 평화전망대', note: '차량 이동으로 연계하기 좋은 강화 북부 조망 명소' }
+        ]
+      },
+      {
+        id: 'pr-2', num: 2, category: 'prehistoric', regionGroup: '수도권', region: '서울 강동구',
+        name: '서울 암사동 유적', lat: 37.56056, lng: 127.13028,
+        address: '서울특별시 강동구 올림픽로 875',
+        desc: '약 6,000년 전 신석기시대 집단 취락지(사적 제267호). 빗살무늬토기와 100여 개의 움집터가 발굴되었으며 복원 움집 10동과 2개의 전시관을 갖추고 있습니다.',
+        tips: [
+          '지하철 8호선 암사역·암사역사공원역에서 접근하기 좋아 도심 속 당일치기 체험 학습지로 인기입니다.',
+          '제1박물관(발굴 움집터 보존)과 야외 복원 움집 마을을 순서대로 둘러보세요.'
+        ],
+        baeknyeon: [
+          { name: '옛날중국집 (서울 성북)', tag: '1976년 창업 · 3대 가족경영 중식 백년가게', address: '서울특별시 성북구 성북로8길 8', phone: '' }
+        ],
+        nearby: [
+          { name: '광나루 한강공원', note: '유적지 인근 한강변 산책 및 자전거 코스' },
+          { name: '풍납토성 · 몽촌토성', note: '한성백제 유적으로 이어지는 송파·강동 역사 벨트' }
+        ]
+      },
+      {
+        id: 'pr-3', num: 3, category: 'prehistoric', regionGroup: '수도권', region: '경기 연천군',
+        name: '연천 전곡리 유적', lat: 38.011694, lng: 127.065528,
+        address: '경기도 연천군 전곡읍 전곡리 178-1',
+        desc: '한탄강변에 자리한 구석기시대 대표 유적(사적 제268호). 동북아시아 최초로 아슐리안형 주먹도끼가 발견되어 세계 구석기 연구사를 바꾼 곳입니다.',
+        tips: [
+          '유적지 안에 자리한 전곡선사박물관의 실감 나는 인류 진화 전시와 함께 둘러보면 만족도가 높습니다.',
+          '한탄강 주상절리 지질명소(재인폭포 등)와 묶어 지질·선사 1일 코스로 추천합니다.'
+        ],
+        baeknyeon: [
+          { name: '㈜오뎅식당 (인근 의정부)', tag: '의정부 부대찌개 원조 백년가게', address: '경기 의정부시 호국로1309번길 7', phone: '031-842-0423' }
+        ],
+        nearby: [
+          { name: '전곡선사박물관', note: '유적지 내 대표 구석기 전문 박물관' },
+          { name: '재인폭포 (한탄강 지질공원)', note: '현무암 주상절리 협곡 절경' }
+        ]
+      },
+      {
+        id: 'pr-4', num: 4, category: 'prehistoric', regionGroup: '충청', region: '충남 공주시',
+        name: '공주 석장리 유적', lat: 36.44667, lng: 127.18972,
+        address: '충청남도 공주시 석장리동 98',
+        desc: '1964년 남한에서 최초로 발굴 조사된 금강변 구석기 유적(사적 제334호). 약 2만 5천~3만 년 전 집터와 3,000여 점의 타제석기가 출토되었습니다.',
+        tips: [
+          '금강을 따라 조성된 석장리박물관과 야외 구석기 체험 공원이 잘 정비되어 있어 가족 나들이에 제격입니다.',
+          '공주 시내(무령왕릉·공산성)까지 차량 15분 내외로 백제 유적과 연계하기 좋습니다.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '석장리박물관', note: '우리나라 최초 구석기 발굴 역사를 담은 박물관' },
+          { name: '공주 무령왕릉 · 공산성', note: '금강 따라 이어지는 유네스코 백제역사유적지구' }
+        ]
+      },
+      {
+        id: 'pr-5', num: 5, category: 'prehistoric', regionGroup: '전라', region: '전북 고창군',
+        name: '고창 죽림리 지석묘군', lat: 35.44750, lng: 126.64611,
+        address: '전북특별자치도 고창군 고창읍 죽림리 산63 일원',
+        desc: '유네스코 세계문화유산 고창 고인돌 유적(사적 제391호). 매산마을을 중심으로 약 1.8km 야산 기슭에 탁자식·바둑판식·개석식 등 440여 기의 고인돌이 밀집해 있습니다.',
+        tips: [
+          '부지가 넓어 고인돌박물관에서 탐방열차(모로모로열차)를 이용하면 주요 코스를 편하게 둘러볼 수 있습니다.',
+          '인근 선운사·고창읍성과 묶어 1박 2일 역사·자연 코스로 계획해 보세요.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '고창 고인돌박물관', note: '세계 각국 거석문화와 고인돌 축조 체험관' },
+          { name: '고창읍성 · 선운사', note: '고창 대표 역사·산사 연계 명소' }
+        ]
+      },
+      {
+        id: 'pr-6', num: 6, category: 'prehistoric', regionGroup: '경상·부산·울산', region: '울산 울주군',
+        name: '울주 대곡리 반구대 암각화', lat: 35.60389, lng: 129.17722,
+        address: '울산광역시 울주군 언양읍 반구대안길 285',
+        desc: '신석기~청동기시대 고래 사냥과 육지 동물이 생생하게 새겨진 국보 제285호. 2025년 천전리 명문과 암각화와 함께 ‘반구천의 암각화’로 유네스코 세계유산에 등재되었습니다.',
+        tips: [
+          '암각화박물관 주차장에 주차 후 대곡천을 따라 약 1.2km 숲길을 걸어 전망대에서 망원경으로 바위 그림을 관찰합니다.',
+          '사연댐 수위가 높은 시기에는 일부가 물에 잠길 수 있으므로 방문 전 박물관 안내를 확인하면 좋습니다.'
+        ],
+        baeknyeon: [
+          { name: '궁중삼계탕 (울산 중구)', tag: '50년 가업 전통 삼계탕 백년가게', address: '울산광역시 중구 먹자거리 6 (성남동)', phone: '' }
+        ],
+        nearby: [
+          { name: '울산암각화박물관', note: '실물 크기 암각화 모형과 선사 고래잡이 해설 전시' },
+          { name: '천전리 공룡발자국 · 각석', note: '반구천 상류로 이어지는 세계유산 연계 답사지' }
+        ]
+      },
+
+      // 2. 고분·벽화 (5)
+      {
+        id: 'tb-1', num: 1, category: 'tomb', regionGroup: '경상·부산·울산', region: '경북 영주시',
+        name: '영주 순흥 벽화고분', lat: 36.912500, lng: 128.565278,
+        address: '경상북도 영주시 순흥면 읍내리 산29-1',
+        desc: '비봉산 구릉 경사면에 자리한 신라시대 굴식돌방무덤(사적 제313호). 무덤 내부에 그려진 벽화는 삼국시대 회화와 고구려와의 문화 교류를 보여 주는 귀중한 유산입니다.',
+        tips: [
+          '원본 벽화 보호를 위해 내부 직접 출입은 제한되며, 인근 소수박물관과 전시관의 정밀 재현 공간에서 벽화를 자세히 감상할 수 있습니다.',
+          '도보·차량 5분 거리의 소수서원·선비촌 및 영주 시내 백년가게와 함께 코스를 짜기 좋습니다.'
+        ],
+        baeknyeon: [
+          { name: '나드리분식 · 태극당', tag: '영주 대표 쫄면 & 인절미 카스텔라 백년가게', address: '경북 영주시 시내권', phone: '' },
+          { name: '영주 대장간 · 스쿨서점', tag: '전통 호미 대장간 & 추억의 백년 서점', address: '경북 영주시 시내권', phone: '' }
+        ],
+        nearby: [
+          { name: '소수서원 · 선비촌', note: '유네스코 세계유산 한국의 서원 연계 답사' },
+          { name: '부석사', note: '무량수전과 소백산 자락 풍경이 어우러진 천년 고찰' }
+        ]
+      },
+      {
+        id: 'tb-2', num: 2, category: 'tomb', regionGroup: '경상·부산·울산', region: '경북 경주시',
+        name: '경주 대릉원 · 천마총', lat: 35.83639, lng: 129.22944,
+        address: '경상북도 경주시 황남동 일원',
+        desc: '신라 왕과 귀족들의 거대한 봉분이 모여 있는 대표 고분군. 천마총(제155호분)에서는 국보 제188호 천마총 금관과 천마도 등 화려한 신라 유물이 출토되었습니다.',
+        tips: [
+          '천마총 내부 전시관에서 신라 적석목곽분의 구조를 직접 보고, 국립경주박물관에서 진품 금관을 함께 관람하세요.',
+          '담장 하나를 사이에 둔 황리단길·금리단길 백년가게 노포로 바로 도보 이동이 가능합니다.'
+        ],
+        baeknyeon: [
+          { name: '영양숯불갈비', tag: '1970년대 시작 경주 한우갈비 백년가게', address: '경북 경주시 봉황로 79 (서부동)', phone: '' },
+          { name: '고향밀면', tag: '경주 금리단길 3대 밀면 백년가게', address: '경북 경주시 금리단길 일원', phone: '' }
+        ],
+        nearby: [
+          { name: '첨성대 · 동궁과 월지', note: '대릉원에서 도보로 이어지는 경주 야경 명소' },
+          { name: '국립경주박물관', note: '천마총 금관과 성덕대왕신종 소장 박물관' }
+        ]
+      },
+      {
+        id: 'tb-3', num: 3, category: 'tomb', regionGroup: '경상·부산·울산', region: '경북 고령군',
+        name: '고령 지산동 고분군', lat: 35.724694, lng: 128.252750,
+        address: '경상북도 고령군 대가야읍 지산리 산8',
+        desc: '유네스코 세계유산 가야고분군의 핵심 유적(사적 제79호). 주산 능선을 따라 200기가 넘는 대가야 왕릉급 고분이 장쾌하게 이어집니다.',
+        tips: [
+          '능선 고분 산책로를 걸으면 대가야 읍내 전경이 한눈에 펼쳐지며, 해 질 무렵 봉분 실루엣이 특히 아름답습니다.',
+          '고분군 아래 대가야박물관과 왕릉전시관(순장묘 재현)을 먼저 보고 능선에 오르면 이해가 깊어집니다.'
+        ],
+        baeknyeon: [
+          { name: '고령금산한우', tag: '고령 지역 한우 전문 백년가게', address: '경북 고령군 성산면 성산로 946-5', phone: '054-956-4484' }
+        ],
+        nearby: [
+          { name: '대가야박물관 · 왕릉전시관', note: '지산동 44호분 순장묘를 실물 크기로 재현' },
+          { name: '우륵박물관 · 개실마을', note: '가야금의 고장 고령의 전통 체험 코스' }
+        ]
+      },
+      {
+        id: 'tb-4', num: 4, category: 'tomb', regionGroup: '경상·부산·울산', region: '부산 동래구',
+        name: '부산 복천동 고분군', lat: 35.20694, lng: 129.09111,
+        address: '부산광역시 동래구 복천동 일원',
+        desc: '4~5세기 낙동강 하류 가야 지배층의 무덤군(사적 제273호). 도굴되지 않은 대형 고분에서 철제 갑옷과 토기 등 2,000점 이상의 유물이 출토되었습니다.',
+        tips: [
+          '고분군 바로 옆 복천박물관은 무료 관람이 가능하며, 가야 철기 갑옷·투구 전시가 인상적입니다.',
+          '구릉 위 산책로가 완만해 동래읍성·동래시장과 함께 도보 역사 산책 코스로 좋습니다.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '복천박물관', note: '복천동 고분 출토 가야 철기·토기 유물 전시' },
+          { name: '동래읍성 · 동래시장', note: '동래파전 등 향토 먹거리와 역사 유적 연계' }
+        ]
+      },
+      {
+        id: 'tb-5', num: 5, category: 'tomb', regionGroup: '경상·부산·울산', region: '경남 고성군',
+        name: '고성 송학동 고분군', lat: 34.980278, lng: 128.320278,
+        address: '경상남도 고성군 고성읍 송학리 470',
+        desc: '유네스코 세계유산 가야고분군에 등재된 소가야 왕릉 추정 고분군(사적 제119호). 무기산 일대에 대형 봉분 7기가 웅장하게 자리합니다.',
+        tips: [
+          '고분군 바로 옆 고성박물관에서 소가야 토기와 출토 유물을 함께 살펴볼 수 있습니다.',
+          '차량 약 25분 거리의 상족암 공룡발자국·고성공룡박물관과 묶어 하루 답사 코스로 최적입니다.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '고성박물관', note: '송학동 고분군 출토 소가야 유물 전문 전시' },
+          { name: '고성 상족암 공룡발자국', note: '남해안 공룡 화석지와 해식동굴 연계' }
+        ]
+      },
+
+      // 3. 동굴 탐사 (5)
+      {
+        id: 'cv-1', num: 1, category: 'cave', regionGroup: '강원', region: '강원 삼척시',
+        name: '삼척 대이리 환선굴', lat: 37.32500, lng: 129.00833,
+        address: '강원특별자치도 삼척시 도계읍 대이리 산25',
+        desc: '고생대 석회암 카르스트 지대에 발달한 대규모 천연동굴(천연기념물 제178호). 웅장한 광장과 종유석·석순·동굴폭포가 장관을 이룹니다.',
+        tips: [
+          '매표소에서 동굴 입구까지 가파른 길이지만 모노레일을 이용하면 편하게 오를 수 있습니다.',
+          '동굴 내부는 연중 서늘하고 바닥이 미끄러우므로 얇은 겉옷과 미끄럼 방지 운동화를 준비하세요.'
+        ],
+        baeknyeon: [
+          { name: '동막막국수', tag: '시원한 삼척 전통 막국수 백년가게', address: '강원 삼척시 근덕면 문의재로 3777-12', phone: '033-573-5083' },
+          { name: '동승춘', tag: '삼척 시내 전통 중식 백년가게', address: '강원 삼척시 대학로 12 (읍중동)', phone: '033-574-2082' }
+        ],
+        nearby: [
+          { name: '대금굴', note: '환선굴과 같은 대이리 동굴지대(사전 예약 필수)' },
+          { name: '태백 검룡소', note: '차량 이동으로 한강 발원지까지 연계 가능' }
+        ]
+      },
+      {
+        id: 'cv-2', num: 2, category: 'cave', regionGroup: '강원', region: '강원 영월군',
+        name: '영월 고씨굴', lat: 37.12972, lng: 128.53306,
+        address: '강원특별자치도 영월군 김삿갓면 진별리 산262',
+        desc: '약 4억 년 전 형성된 총연장 6.3km의 석회암 동굴(천연기념물 제219호). 임진왜란 때 고씨 일가가 피란한 곳으로 전해지며 연중 약 15℃를 유지합니다.',
+        tips: [
+          '남한강 상류 다리를 건너 입장하며, 안전모를 착용하고 아기자기한 좁은 통로와 계단을 탐험하는 재미가 큽니다.',
+          '동굴 탐사 후 영월 서부시장 백년가게와 별마로천문대로 이어지는 코스가 인기입니다.'
+        ],
+        baeknyeon: [
+          { name: '일미닭강정', tag: '영월 서부시장 대표 닭강정 백년가게', address: '강원 영월군 영월읍 서부시장길 15', phone: '033-374-0151' },
+          { name: '동강다슬기', tag: '영월 향토 다슬기 해장국 백년가게', address: '강원 영월군 영월읍 영월로 2105', phone: '033-374-2821' }
+        ],
+        nearby: [
+          { name: '김삿갓 유적지', note: '고씨굴에서 계곡을 따라 이어지는 문학 산책지' },
+          { name: '영월 별마로천문대', note: '야간 별자리 관측 연계 명소' }
+        ]
+      },
+      {
+        id: 'cv-3', num: 3, category: 'cave', regionGroup: '충청', region: '충북 단양군',
+        name: '단양 고수동굴', lat: 36.98833, lng: 128.38139,
+        address: '충청북도 단양군 단양읍 고수동굴길 8',
+        desc: '약 4억 5천만 년 동안 생성된 석회암 동굴(천연기념물 제256호, 단양 유네스코 세계지질공원). 개방 길이 1.7km에 사자바위·아라고나이트 등 화려한 생성물이 가득합니다.',
+        tips: [
+          '입구 부근에서 뗀석기가 발견되어 선사시대 주거지로도 쓰였던 곳입니다. 매일 09:00~17:00 운영합니다.',
+          '단양읍 중심과 가까워 단양 구경시장과 마늘순대 백년가게로 바로 이동하기 매우 편합니다.'
+        ],
+        baeknyeon: [
+          { name: '달동네마늘순대', tag: '30년 이상 단양 육쪽마늘 순대 백년가게', address: '충북 단양군 단양읍 수변로 73', phone: '' },
+          { name: '금강식당', tag: '1979년 개업 · 단양 영춘면 백년가게', address: '충북 단양군 영춘면 일원', phone: '' }
+        ],
+        nearby: [
+          { name: '단양 구경시장', note: '마늘만두·흑마늘 닭강정 등 단양 먹거리 중심' },
+          { name: '만천하 스카이워크 · 도담삼봉', note: '남한강 절경을 즐기는 단양 대표 명소' }
+        ]
+      },
+      {
+        id: 'cv-4', num: 4, category: 'cave', regionGroup: '경상·부산·울산', region: '경북 울진군',
+        name: '울진 성류굴', lat: 36.952361, lng: 129.293889,
+        address: '경상북도 울진군 근남면 성류굴로 일원',
+        desc: '왕피천이 흘러들어 지하호수를 형성한 독특한 석회암 동굴(천연기념물 제155호). 전체 길이 약 800m(주굴 약 470m)에 다채로운 종유석과 석주가 펼쳐집니다.',
+        tips: [
+          '동굴 내부 천장이 낮은 구간이 있어 입장 시 지급되는 안전모를 꼭 착용하고 이동하세요.',
+          '왕피천 케이블카·망양정 해안 드라이브와 함께 울진 동해안 코스로 묶기 좋습니다.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '왕피천 공원 · 케이블카', note: '성류굴 인근 동해와 강이 만나는 전망 명소' },
+          { name: '망양정', note: '관동팔경 중 하나인 울진 동해안 정자' }
+        ]
+      },
+      {
+        id: 'cv-5', num: 5, category: 'cave', regionGroup: '제주', region: '제주 제주시',
+        name: '제주 만장굴', lat: 33.528528, lng: 126.771500,
+        address: '제주특별자치도 제주시 구좌읍 만장굴길 182',
+        desc: '거문오름 용암동굴계의 대표 용암동굴(천연기념물 제98호, 유네스코 세계자연유산). 총연장 약 7.4km, 최대 높이 23m에 이르는 세계적 규모입니다.',
+        tips: [
+          '낙석 안전 점검 등으로 출입 통제 여부가 변동될 수 있으므로 방문 전 제주도 공식 안내에서 개방 여부를 반드시 확인하세요.',
+          '동굴 바닥이 울퉁불퉁한 용암 지형이므로 굽 낮은 운동화와 얇은 겉옷이 필수입니다.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '김녕해수욕장 · 김녕미로공원', note: '만장굴 인근 에메랄드빛 바다와 가족 체험지' },
+          { name: '비자림', note: '수백 년 된 비자나무 숲 산책 코스' }
+        ]
+      },
+
+      // 4. 공룡 발자국 (4)
+      {
+        id: 'dn-1', num: 1, category: 'dino', regionGroup: '경상·부산·울산', region: '경북 의성군',
+        name: '의성 제오리 공룡발자국', lat: 36.284861, lng: 128.696500,
+        address: '경상북도 의성군 금성면 제오리 111',
+        desc: '중생대 백악기 사곡층 경사면(1,656㎡)에 용각류·조각류·수각류 공룡 발자국 384개와 35개 보행렬이 고밀도로 남아 있는 국내 대표 화석 산지입니다.',
+        tips: [
+          '약 40도 기울어진 암반 위에 선명하게 찍힌 대형 초식공룡과 육식공룡 발자국을 전망 데크에서 한눈에 볼 수 있습니다.',
+          '인근 의성 조문국박물관·고분군과 묶으면 공룡에서 고대국가까지 하루 역사 답사가 됩니다.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '의성 조문국박물관 · 고분군', note: '제오리 인근 고대 조문국 유적과 박물관' },
+          { name: '빙계계곡', note: '여름에도 얼음이 어는 의성 국가지질공원 명소' }
+        ]
+      },
+      {
+        id: 'dn-2', num: 2, category: 'dino', regionGroup: '경상·부산·울산', region: '울산 울주군',
+        name: '울산 천전리 공룡발자국 · 각석', lat: 35.62750, lng: 129.17444,
+        address: '울산광역시 울주군 두동면 천전리 산210-2',
+        desc: '약 1억 년 전 백악기 반구천 암반 위에 공룡 발자국 200여 개가 남아 있으며, 바로 맞은편에는 유네스코 세계유산 천전리 명문과 암각화가 자리합니다.',
+        tips: [
+          '공룡 발자국과 선사·신라시대 암각화를 단 몇 걸음 차이로 동시에 감상할 수 있는 국내 유일의 현장입니다.',
+          '하류 쪽 반구대 암각화와 반구천 역사문화탐방로로 연결되어 함께 답사하기 좋습니다.'
+        ],
+        baeknyeon: [
+          { name: '궁중삼계탕 (울산 중구)', tag: '50년 가업 전통 삼계탕 백년가게', address: '울산광역시 중구 먹자거리 6 (성남동)', phone: '' }
+        ],
+        nearby: [
+          { name: '울주 대곡리 반구대 암각화', note: '반구천을 따라 이어지는 세계유산 암각화' },
+          { name: '언양읍성', note: '울주군 언양 불고기 거리와 조선시대 읍성' }
+        ]
+      },
+      {
+        id: 'dn-3', num: 3, category: 'dino', regionGroup: '경상·부산·울산', region: '경남 고성군',
+        name: '고성 덕명리 상족암 공룡발자국', lat: 34.904778, lng: 128.151861,
+        address: '경상남도 고성군 하이면 덕명리 산237 일원',
+        desc: '남해안 진동층 해안 암반을 따라 수많은 공룡·새 발자국 보행렬과 신비로운 해식동굴, 병풍바위 주상절리가 어우러진 천연기념물 화석 산지입니다.',
+        tips: [
+          '상족암 해식동굴과 해안 공룡 발자국 구간은 썰물(간조) 때 방문해야 안전하고 선명하게 걸을 수 있습니다.',
+          '바로 위 고성공룡박물관과 연계하면 아이들이 가장 좋아하는 공룡 테마 여행 코스가 됩니다.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '고성공룡박물관', note: '상족암 해안길과 바로 연결된 공룡 전문 박물관' },
+          { name: '고성 송학동 고분군', note: '유네스코 세계유산 소가야 고분군 연계' }
+        ]
+      },
+      {
+        id: 'dn-4', num: 4, category: 'dino', regionGroup: '전라', region: '전남 해남군',
+        name: '해남 우항리 공룡·익룡 화석산지', lat: 34.59111, lng: 126.43389,
+        address: '전라남도 해남군 황산면 우항리 일원',
+        desc: '천연기념물 제394호. 공룡 발자국 823개와 세계 최대 규모 익룡 발자국 443개, 세계에서 가장 오래된 물갈퀴 새 발자국이 한 지층에서 발견된 곳입니다.',
+        tips: [
+          '실내 보호각과 해남공룡박물관이 조성되어 있어 비 오는 날에도 쾌적하게 화석 실물을 관찰할 수 있습니다.',
+          '해남 읍내의 100년 전통 한우 떡갈비 백년가게와 달마산 미황사 낙조를 묶으면 완벽한 1박 2일 일정입니다.'
+        ],
+        baeknyeon: [
+          { name: '천일식당', tag: '1924년 개업 · 3대 한우 떡갈비 백년가게', address: '전남 해남군 해남읍 읍내길 20-8 (10:30~21:00)', phone: '061-535-1001' }
+        ],
+        nearby: [
+          { name: '해남공룡박물관', note: '화석 산지 내 대형 공룡 골격·체험 전시관' },
+          { name: '우수영 관광지 · 명량해상케이블카', note: '차량 15분 거리 이순신 명량대첩 유적' }
+        ]
+      },
+
+      // 5. 강 발원지 (3)
+      {
+        id: 'rv-1', num: 1, category: 'river', regionGroup: '강원', region: '강원 평창군',
+        name: '오대산 우통수 · 월정사 권역', lat: 37.73139, lng: 128.59250,
+        address: '강원특별자치도 평창군 진부면 오대산로 374-8 (월정사·서대 염불암 방면)',
+        desc: '『신증동국여지승람』에 한강의 근원으로 기록된 오대산 서대(西臺)의 명수 ‘우통수’와 천년 고찰 월정사·상원사 전나무 숲길을 품은 권역입니다.',
+        tips: [
+          '월정사 전나무 숲길을 걸은 뒤 상원사 방면으로 올라 서대 염불암 쪽 우통수까지 트레킹할 수 있습니다.',
+          '하산 후 평창 봉평·진부 일대의 메밀·송어 백년가게에서 식사하면 강원 미식 여행이 완성됩니다.'
+        ],
+        baeknyeon: [
+          { name: '봉평메밀미가연', tag: '평창 봉평 메밀 전문 백년가게', address: '강원 평창군 봉평면 기풍로 108', phone: '033-335-8805' },
+          { name: '송어의집', tag: '평창 전통 송어회 백년가게', address: '강원 평창군 평창읍 아랫상리길 19-4', phone: '033-332-0505' }
+        ],
+        nearby: [
+          { name: '월정사 전나무 숲길 · 팔각구층석탑', note: '국보 석탑과 천년 전나무 산책로' },
+          { name: '오대산 상원사 · 선재길', note: '계곡을 따라 이어지는 완만한 숲 트레킹 코스' }
+        ]
+      },
+      {
+        id: 'rv-2', num: 2, category: 'river', regionGroup: '강원', region: '강원 태백시',
+        name: '한강 발원지 검룡소', lat: 37.226972, lng: 128.924611,
+        address: '강원특별자치도 태백시 창죽동 산1-1',
+        desc: '해발 800m 금대봉 자락에서 하루 수천 톤의 지하수가 솟아올라 497.5km 한강의 시작을 이루는 공식 발원지(명승 제73호)입니다.',
+        tips: [
+          '주차장에서 검룡소까지 완만한 숲길(편도 약 1.3km, 25~30분)을 걸어 들어가며, 계곡 물이 지하로 스며드는 카르스트 복류 구간도 볼 수 있습니다.',
+          '같은 태백시 안에 낙동강 발원지 황지연못이 있어 하루에 대한민국 양대 강 발원지를 모두 돌아볼 수 있습니다.'
+        ],
+        baeknyeon: [
+          { name: '조선옥갈비', tag: '태백 시내 전통 갈비 백년가게', address: '강원 태백시 시장북2길 5-1', phone: '033-552-5631' }
+        ],
+        nearby: [
+          { name: '낙동강 발원지 황지연못', note: '태백 시내 중심에 자리한 낙동강 용출지' },
+          { name: '용연동굴 · 삼척 환선굴', note: '태백·삼척 석회암 카르스트 동굴 연계' }
+        ]
+      },
+      {
+        id: 'rv-3', num: 3, category: 'river', regionGroup: '전라', region: '전북 장수군',
+        name: '금강 발원지 뜬봉샘 (신무산)', lat: 35.59222, lng: 127.48806,
+        address: '전북특별자치도 장수군 장수읍 수분리 신무산 일원',
+        desc: '해발 830m 신무산 동쪽 계곡에서 솟아올라 충청과 호남을 적시며 서해 군산만으로 흘러드는 금강의 발원지입니다.',
+        tips: [
+          '뜬봉샘 생태공원에서 자작나무 숲과 계곡 데크길을 따라 약 30~40분 걸어 오르면 맑은 샘터에 닿습니다.',
+          '인근 수분재(금강·섬진강 분수령)와 진안 마이산까지 묶어 전북 내륙 자연 드라이브로 추천합니다.'
+        ],
+        baeknyeon: [],
+        nearby: [
+          { name: '뜬봉샘 생태공원', note: '자작나무 숲과 습지 생태 탐방로' },
+          { name: '진안 마이산', note: '금강·섬진강 분수령 인근의 기암 명산' }
+        ]
+      }
+    ];
+
+    const CURATED_COURSES = [
+      {
+        id: 'course-cave-river',
+        title: '강원·충북 동굴 & 한강 발원지 탐험',
+        subtitle: '오대산·검룡소에서 환선굴·고씨굴·고수동굴까지 석회암 지질 로드',
+        duration: '2박 3일',
+        color: '#0F766E',
+        stopIds: ['rv-1', 'rv-2', 'cv-1', 'cv-2', 'cv-3']
+      },
+      {
+        id: 'course-gaya-dino',
+        title: '영남 고분 · 암각화 · 공룡 타임머신',
+        subtitle: '경주 대릉원 → 반구대·천전리 세계유산 → 고성 가야고분·공룡발자국',
+        duration: '2박 3일',
+        color: '#7C3AED',
+        stopIds: ['tb-2', 'pr-6', 'dn-2', 'tb-5', 'dn-3']
+      },
+      {
+        id: 'course-prehistoric',
+        title: '수도권·충청·호남 선사유적 종주',
+        subtitle: '구석기(전곡리·석장리)에서 신석기(암사동)·청동기 고인돌(강화·고창)까지',
+        duration: '2박 3일',
+        color: '#DC2626',
+        stopIds: ['pr-3', 'pr-1', 'pr-2', 'pr-4', 'pr-5']
+      }
+    ];
+
+    // =========================================================================
+    // 2. App State
+    // =========================================================================
+    const STORAGE_KEY = 'korea_theme_travel_myplan_v2_prehistoric';
+    function loadSavedPlan() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(id => SPOTS.some(s => s.id === id));
+        }
+      } catch (e) {}
+      return [];
+    }
+    function savePlan(ids) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+      } catch (e) {}
+    }
+
+    const state = {
+      category: 'all',
+      region: 'all',
+      onlyBaeknyeon: false,
+      searchQuery: '',
+      activeTab: 'explore',
+      selectedSpotId: 'pr-6', // Default open: Bangudae Petroglyphs (2025 UNESCO World Heritage)
+      detailTab: 'overview',
+      activeRouteType: null,
+      activeCourseId: null,
+      myPlanIds: loadSavedPlan(),
+      sidebarOpen: false
+    };
+
+    // =========================================================================
+    // 3. Map Initialization (Leaflet + Keyless ArcGIS World_Topo_Map)
+    // =========================================================================
+    const DEFAULT_CENTER = [36.05, 127.85];
+    const DEFAULT_ZOOM = 7;
+
+    const map = L.map('map', {
+      center: DEFAULT_CENTER,
+      zoom: DEFAULT_ZOOM,
+      zoomControl: true
+    });
+
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, Intermap, USGS, METI/NASA',
+      maxZoom: 18
+    }).addTo(map);
+
+    const markerLayer = L.layerGroup().addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
+    const markerMap = new Map();
+
+    // =========================================================================
+    // 4. Utilities
+    // =========================================================================
+    function getSpotById(id) {
+      return SPOTS.find(s => s.id === id) || null;
+    }
+
+    function haversineKm(lat1, lng1, lat2, lng2) {
+      const R = 6371;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function calcRouteDistanceKm(stopIds) {
+      let total = 0;
+      for (let i = 0; i < stopIds.length - 1; i++) {
+        const a = getSpotById(stopIds[i]);
+        const b = getSpotById(stopIds[i + 1]);
+        if (a && b) total += haversineKm(a.lat, a.lng, b.lat, b.lng);
+      }
+      return Math.round(total);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', 'translate-y-2');
+      }, 2400);
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(successMsg);
+        }).catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('복사에 실패했습니다. 직접 선택해 복사해 주세요.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function getFilteredSpots() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return SPOTS.filter(s => {
+        if (state.category !== 'all' && s.category !== state.category) return false;
+        if (state.region !== 'all' && s.regionGroup !== state.region) return false;
+        if (state.onlyBaeknyeon && (!s.baeknyeon || s.baeknyeon.length === 0)) return false;
+        if (q) {
+          const bkText = (s.baeknyeon || []).map(b => `${b.name} ${b.tag}`).join(' ');
+          const nbText = (s.nearby || []).map(n => `${n.name} ${n.note}`).join(' ');
+          const hay = `${s.name} ${s.region} ${s.address} ${s.desc} ${bkText} ${nbText} ${CATEGORIES[s.category].label}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    // =========================================================================
+    // 5. Render Functions
+    // =========================================================================
+    function renderMarkers() {
+      markerLayer.clearLayers();
+      markerMap.clear();
+
+      const spotsToShow = getFilteredSpots();
+      spotsToShow.forEach(spot => {
+        const cat = CATEGORIES[spot.category];
+        const isActive = state.selectedSpotId === spot.id;
+        const isInPlan = state.myPlanIds.includes(spot.id);
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="custom-pin ${isActive ? 'active-pin' : ''} ${isInPlan ? 'in-plan' : ''}" style="background:${cat.color};">${spot.num}</div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+
+        const bkSuffix = spot.baeknyeon && spot.baeknyeon.length > 0 ? ` · 백년가게 ${spot.baeknyeon.length}` : '';
+        const marker = L.marker([spot.lat, spot.lng], { icon })
+          .bindTooltip(`${spot.name} (${spot.region}${bkSuffix})`, {
+            direction: 'top',
+            offset: [0, -14],
+            className: 'spot-tooltip'
+          })
+          .on('click', () => {
+            selectSpot(spot.id, true);
+          });
+
+        marker.addTo(markerLayer);
+        markerMap.set(spot.id, marker);
+      });
+    }
+
+    function renderRouteOnMap() {
+      routeLayer.clearLayers();
+      const banner = document.getElementById('route-banner');
+
+      let stopIds = [];
+      let title = '';
+      let color = '#4F46E5';
+
+      if (state.activeRouteType === 'course' && state.activeCourseId) {
+        const course = CURATED_COURSES.find(c => c.id === state.activeCourseId);
+        if (course) {
+          stopIds = course.stopIds;
+          title = course.title;
+          color = course.color;
+        }
+      } else if (state.activeRouteType === 'myplan' && state.myPlanIds.length >= 2) {
+        stopIds = state.myPlanIds;
+        title = '나만의 역사·자연 탐험 코스';
+        color = '#4F46E5';
+      }
+
+      if (stopIds.length < 2) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      const latlngs = stopIds.map(id => getSpotById(id)).filter(Boolean).map(s => [s.lat, s.lng]);
+      if (latlngs.length < 2) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      const polyline = L.polyline(latlngs, {
+        color: color,
+        weight: 4,
+        opacity: 0.85,
+        dashArray: '8, 8'
+      }).addTo(routeLayer);
+
+      latlngs.forEach(pt => {
+        L.circleMarker(pt, {
+          radius: 5,
+          fillColor: '#FDE047',
+          color: '#0F172A',
+          weight: 1.5,
+          fillOpacity: 1
+        }).addTo(routeLayer);
+      });
+
+      map.fitBounds(polyline.getBounds(), { padding: [56, 56], maxZoom: 10 });
+
+      const distKm = calcRouteDistanceKm(stopIds);
+      document.getElementById('route-banner-title').textContent = title;
+      document.getElementById('route-banner-meta').textContent = `${stopIds.length}개 명소 연결 · 직선거리 약 ${distKm} km`;
+      banner.classList.remove('hidden');
+    }
+
+    function renderExploreList() {
+      const container = document.getElementById('spot-list');
+      const filtered = getFilteredSpots();
+      document.getElementById('explore-result-count').textContent = `${filtered.length}곳 표시 중`;
+
+      const bkBtn = document.getElementById('btn-filter-baeknyeon');
+      if (state.onlyBaeknyeon) {
+        bkBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-amber-400 bg-amber-50 text-amber-900 transition';
+      } else {
+        bkBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:border-amber-400 transition';
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 px-4">
+            <p class="text-sm font-semibold text-slate-700">조건에 맞는 명소가 없습니다.</p>
+            <p class="text-xs text-slate-500 mt-1">검색어나 필터를 초기화해 보세요.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(spot => {
+        const cat = CATEGORIES[spot.category];
+        const isSelected = state.selectedSpotId === spot.id;
+        const inPlan = state.myPlanIds.includes(spot.id);
+        const bkCount = (spot.baeknyeon || []).length;
+        const bkBadge = bkCount > 0
+          ? `<span class="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">백년가게 ${bkCount}</span>`
+          : '';
+
+        return `
+          <div data-spot-card="${spot.id}"
+            class="p-3 rounded-xl border transition cursor-pointer ${isSelected ? 'border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500/30' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start gap-2.5 min-w-0">
+                <span class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 shadow-xs" style="background:${cat.color}">
+                  ${spot.num}
+                </span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <h3 class="text-sm font-bold text-slate-900 truncate">${spot.name}</h3>
+                    <span class="text-[11px] font-medium px-1.5 py-0.5 rounded" style="background:${cat.lightBg}; color:${cat.textColor};">
+                      ${cat.label}
+                    </span>
+                    ${bkBadge}
+                  </div>
+                  <p class="text-xs text-slate-500 mt-0.5">${spot.region}</p>
+                </div>
+              </div>
+              <button type="button" data-toggle-plan="${spot.id}"
+                class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${inPlan ? 'bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}">
+                ${inPlan ? '✓ 담김' : '+ 담기'}
+              </button>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 line-clamp-2 leading-relaxed">${spot.desc}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCoursesList() {
+      const container = document.getElementById('course-list');
+      container.innerHTML = CURATED_COURSES.map(course => {
+        const isActive = state.activeRouteType === 'course' && state.activeCourseId === course.id;
+        const distKm = calcRouteDistanceKm(course.stopIds);
+        const stopsHtml = course.stopIds.map((id, idx) => {
+          const s = getSpotById(id);
+          if (!s) return '';
+          const cat = CATEGORIES[s.category];
+          return `
+            <div class="flex items-center gap-2 text-xs">
+              <span class="w-5 h-5 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0" style="background:${cat.color}">${idx + 1}</span>
+              <span class="font-semibold text-slate-800">${s.name}</span>
+              <span class="text-slate-400 text-[11px]">${s.region}</span>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="p-3.5 rounded-xl border transition ${isActive ? 'border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500/30' : 'border-slate-200 bg-white'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full text-white" style="background:${course.color}">${course.duration}</span>
+              <span class="text-[11px] font-medium text-slate-500">직선거리 약 ${distKm} km</span>
+            </div>
+            <h3 class="text-sm font-bold text-slate-900 mt-2">${course.title}</h3>
+            <p class="text-xs text-slate-600 mt-1">${course.subtitle}</p>
+            <div class="mt-3 space-y-1.5 pl-1 border-l-2 border-slate-200 ml-2 py-0.5">
+              ${stopsHtml}
+            </div>
+            <div class="mt-3.5 flex gap-2">
+              <button type="button" data-show-course="${course.id}"
+                class="flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition ${isActive ? 'bg-slate-900 text-white' : 'bg-indigo-600 text-white hover:bg-indigo-700'}">
+                ${isActive ? '지도에 표시 중' : '지도에서 동선 보기'}
+              </button>
+              <button type="button" data-clone-course="${course.id}"
+                class="py-2 px-3 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">
+                내 코스로 복사
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMyPlanList() {
+      const container = document.getElementById('myplan-list');
+      const count = state.myPlanIds.length;
+      document.getElementById('header-plan-count').textContent = String(count);
+      document.getElementById('tab-plan-count').textContent = String(count);
+
+      const showRouteBtn = document.getElementById('btn-show-myroute');
+      const copyBtn = document.getElementById('btn-copy-plan');
+      showRouteBtn.disabled = count < 2;
+      copyBtn.disabled = count === 0;
+
+      if (count === 0) {
+        document.getElementById('myplan-summary').textContent = '명소 탐색에서 [+ 담기]를 눌러 나만의 코스를 만들어 보세요.';
+        container.innerHTML = `
+          <div class="text-center py-12 px-4 border-2 border-dashed border-slate-200 rounded-xl">
+            <p class="text-sm font-semibold text-slate-700">아직 담은 명소가 없습니다</p>
+            <p class="text-xs text-slate-500 mt-1">관심 있는 유적·동굴·공룡 화석지를 2곳 이상 담으면 지도에 이동 동선을 연결해 드립니다.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const distKm = count >= 2 ? calcRouteDistanceKm(state.myPlanIds) : 0;
+      document.getElementById('myplan-summary').textContent = count >= 2
+        ? `${count}곳 선택됨 · 총 직선거리 약 ${distKm} km`
+        : `${count}곳 선택됨 (1곳 더 추가하면 동선이 연결됩니다)`;
+
+      container.innerHTML = state.myPlanIds.map((id, idx) => {
+        const spot = getSpotById(id);
+        if (!spot) return '';
+        const cat = CATEGORIES[spot.category];
+        return `
+          <div class="p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2">
+            <div data-plan-focus="${spot.id}" class="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
+              <span class="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background:${cat.color}">
+                ${idx + 1}
+              </span>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-slate-900 truncate">${spot.name}</p>
+                <p class="text-[11px] text-slate-500 truncate">${spot.region} · ${cat.label}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''} aria-label="위로 이동"
+                class="p-1 rounded hover:bg-slate-100 text-slate-500 disabled:opacity-30">
+                <i data-lucide="chevron-up" class="w-4 h-4"></i>
+              </button>
+              <button type="button" data-move-down="${idx}" ${idx === count - 1 ? 'disabled' : ''} aria-label="아래로 이동"
+                class="p-1 rounded hover:bg-slate-100 text-slate-500 disabled:opacity-30">
+                <i data-lucide="chevron-down" class="w-4 h-4"></i>
+              </button>
+              <button type="button" data-remove-plan="${spot.id}" aria-label="삭제"
+                class="p-1 rounded hover:bg-rose-50 text-rose-500">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderDetailTabs() {
+      document.querySelectorAll('.dtab-btn').forEach(btn => {
+        const active = btn.dataset.dtab === state.detailTab;
+        if (active) {
+          btn.classList.add('bg-white', 'text-slate-900', 'shadow-xs');
+          btn.classList.remove('text-slate-600');
+        } else {
+          btn.classList.remove('bg-white', 'text-slate-900', 'shadow-xs');
+          btn.classList.add('text-slate-600');
+        }
+      });
+      document.getElementById('dpanel-overview').classList.toggle('hidden', state.detailTab !== 'overview');
+      document.getElementById('dpanel-baeknyeon').classList.toggle('hidden', state.detailTab !== 'baeknyeon');
+      document.getElementById('dpanel-nearby').classList.toggle('hidden', state.detailTab !== 'nearby');
+    }
+
+    function renderDetailCard() {
+      const card = document.getElementById('detail-card');
+      const spot = getSpotById(state.selectedSpotId);
+      if (!spot) {
+        card.classList.add('hidden');
+        return;
+      }
+
+      const cat = CATEGORIES[spot.category];
+      const inPlan = state.myPlanIds.includes(spot.id);
+      const bkList = spot.baeknyeon || [];
+      const nbList = spot.nearby || [];
+
+      document.getElementById('detail-accent').style.background = cat.color;
+      const badge = document.getElementById('detail-cat-badge');
+      badge.style.background = cat.badgeBg;
+      badge.textContent = `${cat.label} #${spot.num}`;
+      document.getElementById('detail-region').textContent = spot.region;
+      document.getElementById('detail-name').textContent = spot.name;
+      document.getElementById('detail-desc').textContent = spot.desc;
+      document.getElementById('detail-address').textContent = spot.address;
+      document.getElementById('detail-coords').textContent = `위도 ${spot.lat.toFixed(5)}, 경도 ${spot.lng.toFixed(5)}`;
+      document.getElementById('detail-gmaps-link').href = `https://www.google.com/maps/search/?api=1&query=${spot.lat},${spot.lng}`;
+
+      document.getElementById('detail-tips-list').innerHTML = (spot.tips || []).map(t => `<li>${t}</li>`).join('');
+      document.getElementById('detail-baeknyeon-count').textContent = String(bkList.length);
+      document.getElementById('detail-nearby-count').textContent = String(nbList.length);
+
+      const bkPanel = document.getElementById('dpanel-baeknyeon');
+      if (bkList.length > 0) {
+        bkPanel.innerHTML = `
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            중소벤처기업부 인증 <strong>백년가게</strong>(30년 이상 노포) 중 이 명소와 함께 들르기 좋은 곳입니다.
+          </p>
+          ${bkList.map(b => {
+            const mapQuery = encodeURIComponent(`${b.name} ${b.address}`);
+            return `
+              <div class="p-3 rounded-xl border border-amber-200/80 bg-amber-50/40 space-y-1.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-200/80 text-amber-900">백년가게</span>
+                    <h4 class="text-sm font-bold text-slate-900 mt-1">${b.name}</h4>
+                  </div>
+                  <a href="https://www.google.com/maps/search/?api=1&query=${mapQuery}" target="_blank" rel="noopener noreferrer"
+                    class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition">
+                    <i data-lucide="map-pin" class="w-3 h-3 text-amber-600"></i>
+                    <span>지도</span>
+                  </a>
+                </div>
+                <p class="text-xs font-medium text-amber-950">${b.tag}</p>
+                <p class="text-[11px] text-slate-600">${b.address}${b.phone ? ` · ${b.phone}` : ''}</p>
+              </div>
+            `;
+          }).join('')}
+        `;
+      } else {
+        bkPanel.innerHTML = `
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2">
+            <p class="text-xs font-semibold text-slate-700">이 권역의 백년가게 추천을 준비 중입니다.</p>
+            <p class="text-[11px] text-slate-500 leading-relaxed">중소벤처기업부 백년가게 공식 포털에서 지역별 노포를 직접 검색해 보세요.</p>
+            <a href="https://www.sbiz.or.kr/hdst/main/ohndMarketListSmba.do" target="_blank" rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-white hover:bg-amber-600 transition">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              <span>백년가게 공식 포털 보기</span>
+            </a>
+          </div>
+        `;
+      }
+
+      const nbPanel = document.getElementById('dpanel-nearby');
+      nbPanel.innerHTML = `
+        <p class="text-[11px] text-slate-500">이 명소와 반나절~1박 2일로 함께 묶기 좋은 인근 관광지입니다.</p>
+        ${nbList.map(n => {
+          const q = encodeURIComponent(`${n.name} ${spot.region}`);
+          return `
+            <div class="p-3 rounded-xl border border-slate-200 bg-white flex items-start justify-between gap-2.5">
+              <div class="min-w-0">
+                <h4 class="text-sm font-bold text-slate-900">${n.name}</h4>
+                <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">${n.note}</p>
+              </div>
+              <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener noreferrer"
+                class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+                <i data-lucide="external-link" class="w-3 h-3"></i>
+                <span>위치</span>
+              </a>
+            </div>
+          `;
+        }).join('')}
+      `;
+
+      const planBtn = document.getElementById('btn-detail-plan-toggle');
+      if (inPlan) {
+        planBtn.className = 'flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200';
+        planBtn.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5"></i><span>내 코스에서 빼기</span>';
+      } else {
+        planBtn.className = 'flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition bg-slate-900 text-white hover:bg-slate-800';
+        planBtn.innerHTML = '<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>내 코스에 담기</span>';
+      }
+
+      renderDetailTabs();
+      card.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderCategoryButtons() {
+      document.querySelectorAll('.cat-btn').forEach(btn => {
+        const cat = btn.dataset.cat;
+        const isActive = state.category === cat;
+        if (isActive) {
+          btn.className = 'cat-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-slate-900 text-white border-slate-900';
+        } else {
+          btn.className = 'cat-btn px-2.5 py-1 rounded-full text-xs font-semibold border transition bg-white text-slate-700 border-slate-200 hover:border-slate-400';
+        }
+      });
+    }
+
+    function renderTabs() {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.className = active
+          ? 'tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 bg-white text-slate-900 shadow-sm'
+          : 'tab-btn py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900';
+      });
+      document.getElementById('panel-explore').classList.toggle('hidden', state.activeTab !== 'explore');
+      document.getElementById('panel-courses').classList.toggle('hidden', state.activeTab !== 'courses');
+      document.getElementById('panel-myplan').classList.toggle('hidden', state.activeTab !== 'myplan');
+    }
+
+    function renderAll() {
+      renderTabs();
+      renderCategoryButtons();
+      renderExploreList();
+      renderCoursesList();
+      renderMyPlanList();
+      renderMarkers();
+      renderDetailCard();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 6. State Mutations & Actions
+    // =========================================================================
+    function setMobileSidebar(open) {
+      state.sidebarOpen = open;
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    function selectSpot(id, fly = true) {
+      state.selectedSpotId = id;
+      state.detailTab = 'overview';
+      const spot = getSpotById(id);
+      if (spot && fly) {
+        map.flyTo([spot.lat, spot.lng], Math.max(map.getZoom(), 10), { duration: 0.7 });
+      }
+      if (window.innerWidth < 768) {
+        setMobileSidebar(false);
+      }
+      renderExploreList();
+      renderMarkers();
+      renderDetailCard();
+    }
+
+    function togglePlanSpot(id) {
+      const spot = getSpotById(id);
+      if (!spot) return;
+      const idx = state.myPlanIds.indexOf(id);
+      if (idx >= 0) {
+        state.myPlanIds.splice(idx, 1);
+        showToast(`'${spot.name}'을(를) 내 코스에서 뺐습니다.`);
+      } else {
+        state.myPlanIds.push(id);
+        showToast(`'${spot.name}'을(를) 내 코스에 담았습니다.`);
+      }
+      savePlan(state.myPlanIds);
+      renderAll();
+      if (state.activeRouteType === 'myplan') {
+        renderRouteOnMap();
+      }
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      renderTabs();
+    }
+
+    // =========================================================================
+    // 7. Event Listeners
+    // =========================================================================
+    document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+      setMobileSidebar(!state.sidebarOpen);
+    });
+    document.getElementById('sidebar-backdrop').addEventListener('click', () => {
+      setMobileSidebar(false);
+    });
+
+    document.getElementById('btn-reset-map').addEventListener('click', () => {
+      state.selectedSpotId = null;
+      map.flyTo(DEFAULT_CENTER, DEFAULT_ZOOM, { duration: 0.6 });
+      renderDetailCard();
+      renderMarkers();
+      renderExploreList();
+    });
+
+    document.getElementById('btn-open-myplan').addEventListener('click', () => {
+      switchTab('myplan');
+      if (window.innerWidth < 768) setMobileSidebar(true);
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('.dtab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.detailTab = btn.dataset.dtab;
+        renderDetailTabs();
+      });
+    });
+
+    document.getElementById('category-filters').addEventListener('click', e => {
+      const btn = e.target.closest('.cat-btn');
+      if (!btn) return;
+      state.category = btn.dataset.cat;
+      renderCategoryButtons();
+      renderExploreList();
+      renderMarkers();
+    });
+
+    document.getElementById('region-select').addEventListener('change', e => {
+      state.region = e.target.value;
+      renderExploreList();
+      renderMarkers();
+    });
+
+    document.getElementById('btn-filter-baeknyeon').addEventListener('click', () => {
+      state.onlyBaeknyeon = !state.onlyBaeknyeon;
+      renderExploreList();
+      renderMarkers();
+    });
+
+    const searchInput = document.getElementById('search-input');
+    const clearSearchBtn = document.getElementById('btn-clear-search');
+    searchInput.addEventListener('input', e => {
+      state.searchQuery = e.target.value;
+      clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
+      renderExploreList();
+      renderMarkers();
+    });
+    clearSearchBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      state.searchQuery = '';
+      clearSearchBtn.classList.add('hidden');
+      renderExploreList();
+      renderMarkers();
+    });
+
+    document.getElementById('spot-list').addEventListener('click', e => {
+      const planBtn = e.target.closest('[data-toggle-plan]');
+      if (planBtn) {
+        e.stopPropagation();
+        togglePlanSpot(planBtn.dataset.togglePlan);
+        return;
+      }
+      const card = e.target.closest('[data-spot-card]');
+      if (card) {
+        selectSpot(card.dataset.spotCard, true);
+      }
+    });
+
+    document.getElementById('course-list').addEventListener('click', e => {
+      const showBtn = e.target.closest('[data-show-course]');
+      if (showBtn) {
+        state.category = 'all';
+        state.region = 'all';
+        state.onlyBaeknyeon = false;
+        document.getElementById('region-select').value = 'all';
+        state.activeRouteType = 'course';
+        state.activeCourseId = showBtn.dataset.showCourse;
+        if (window.innerWidth < 768) setMobileSidebar(false);
+        renderAll();
+        renderRouteOnMap();
+        return;
+      }
+      const cloneBtn = e.target.closest('[data-clone-course]');
+      if (cloneBtn) {
+        const course = CURATED_COURSES.find(c => c.id === cloneBtn.dataset.cloneCourse);
+        if (course) {
+          state.myPlanIds = [...course.stopIds];
+          savePlan(state.myPlanIds);
+          state.activeRouteType = 'myplan';
+          state.activeCourseId = null;
+          switchTab('myplan');
+          renderAll();
+          renderRouteOnMap();
+          showToast(`'${course.title}'을(를) 내 코스로 복사했습니다.`);
+        }
+      }
+    });
+
+    document.getElementById('myplan-list').addEventListener('click', e => {
+      const upBtn = e.target.closest('[data-move-up]');
+      if (upBtn) {
+        const idx = Number(upBtn.dataset.moveUp);
+        if (idx > 0) {
+          [state.myPlanIds[idx - 1], state.myPlanIds[idx]] = [state.myPlanIds[idx], state.myPlanIds[idx - 1]];
+          savePlan(state.myPlanIds);
+          renderMyPlanList();
+          if (state.activeRouteType === 'myplan') renderRouteOnMap();
+        }
+        return;
+      }
+      const downBtn = e.target.closest('[data-move-down]');
+      if (downBtn) {
+        const idx = Number(downBtn.dataset.moveDown);
+        if (idx < state.myPlanIds.length - 1) {
+          [state.myPlanIds[idx], state.myPlanIds[idx + 1]] = [state.myPlanIds[idx + 1], state.myPlanIds[idx]];
+          savePlan(state.myPlanIds);
+          renderMyPlanList();
+          if (state.activeRouteType === 'myplan') renderRouteOnMap();
+        }
+        return;
+      }
+      const delBtn = e.target.closest('[data-remove-plan]');
+      if (delBtn) {
+        togglePlanSpot(delBtn.dataset.removePlan);
+        return;
+      }
+      const focusEl = e.target.closest('[data-plan-focus]');
+      if (focusEl) {
+        selectSpot(focusEl.dataset.planFocus, true);
+      }
+    });
+
+    document.getElementById('btn-show-myroute').addEventListener('click', () => {
+      if (state.myPlanIds.length < 2) return;
+      state.activeRouteType = 'myplan';
+      state.activeCourseId = null;
+      if (window.innerWidth < 768) setMobileSidebar(false);
+      renderCoursesList();
+      renderRouteOnMap();
+    });
+
+    document.getElementById('btn-copy-plan').addEventListener('click', () => {
+      if (state.myPlanIds.length === 0) return;
+      const lines = ['[테마 여행 — 선사유적·고분·동굴·공룡·강 발원지 나만의 코스]'];
+      state.myPlanIds.forEach((id, i) => {
+        const s = getSpotById(id);
+        if (s) {
+          const bkNote = s.baeknyeon && s.baeknyeon.length > 0 ? ` | 백년가게: ${s.baeknyeon.map(b => b.name).join(', ')}` : '';
+          lines.push(`${i + 1}. ${s.name} (${s.region} · ${CATEGORIES[s.category].label}) - ${s.address}${bkNote}`);
+        }
+      });
+      if (state.myPlanIds.length >= 2) {
+        lines.push(`총 직선거리: 약 ${calcRouteDistanceKm(state.myPlanIds)} km`);
+      }
+      copyTextToClipboard(lines.join('\n'), '백년가게 정보가 포함된 여행 일정이 복사되었습니다.');
+    });
+
+    document.getElementById('btn-clear-plan').addEventListener('click', () => {
+      state.myPlanIds = [];
+      savePlan([]);
+      if (state.activeRouteType === 'myplan') {
+        state.activeRouteType = null;
+        renderRouteOnMap();
+      }
+      renderAll();
+      showToast('내 코스를 초기화했습니다.');
+    });
+
+    document.getElementById('btn-clear-route').addEventListener('click', () => {
+      state.activeRouteType = null;
+      state.activeCourseId = null;
+      renderRouteOnMap();
+      renderCoursesList();
+    });
+
+    document.getElementById('btn-close-detail').addEventListener('click', () => {
+      state.selectedSpotId = null;
+      renderDetailCard();
+      renderMarkers();
+      renderExploreList();
+    });
+
+    document.getElementById('btn-detail-plan-toggle').addEventListener('click', () => {
+      if (state.selectedSpotId) {
+        togglePlanSpot(state.selectedSpotId);
+      }
+    });
+
+    const shareModal = document.getElementById('share-modal');
+    document.getElementById('btn-open-share').addEventListener('click', () => {
+      shareModal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    });
+    document.getElementById('btn-close-share').addEventListener('click', () => {
+      shareModal.classList.add('hidden');
+    });
+    shareModal.addEventListener('click', e => {
+      if (e.target === shareModal) shareModal.classList.add('hidden');
+    });
+    document.getElementById('btn-copy-embed').addEventListener('click', () => {
+      const code = document.getElementById('embed-code').textContent;
+      copyTextToClipboard(code, '티스토리 삽입용 iframe 코드가 복사되었습니다.');
+    });
+
+    // Initial render
+    renderAll();
+  </script>
+</body>
+</html>
