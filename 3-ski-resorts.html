@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>테마 여행 — 전국 스키장 여행 인터랙티브 지도</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Pretendard', 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow: hidden;
+    }
+    .custom-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 12px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.32);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .custom-marker:hover,
+    .custom-marker.active {
+      transform: scale(1.22);
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.45);
+      z-index: 900 !important;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    #map {
+      width: 100%;
+      height: calc(100vh - 64px);
+      background-color: #e2e8f0;
+    }
+    .leaflet-control-attribution {
+      font-size: 10px !important;
+      background: rgba(255, 255, 255, 0.82) !important;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col select-none">
+
+  <!-- Header -->
+  <header class="h-16 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button id="mobileMenuBtn" type="button" class="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50" aria-label="목록 열기">
+        <i data-lucide="menu" class="w-4 h-4"></i>
+      </button>
+      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800 shrink-0">
+        테마 여행
+      </span>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">전국 스키장 여행 지도</h1>
+        <p class="hidden sm:block text-xs text-slate-500 truncate">운영 중인 전국 13대 스키장 (원본 6곳 + 신규 추가 7곳) · 방문 팁 · 인근 백년가게</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button id="resetViewBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-medium text-slate-700 transition">
+        <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">전국 보기</span>
+      </button>
+      <button id="headerPlanBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-medium transition">
+        <i data-lucide="route" class="w-3.5 h-3.5"></i>
+        <span>내 코스</span>
+        <span id="headerPlanCount" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-slate-900 text-xs font-bold">0</span>
+      </button>
+      <button id="openShareBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs sm:text-sm font-semibold transition">
+        <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">공유 · 임베드</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="relative flex flex-1 overflow-hidden">
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebarBackdrop" class="hidden fixed inset-0 bg-slate-900/40 z-30 lg:hidden"></div>
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 top-16 lg:top-0 w-[330px] sm:w-[360px] bg-white border-r border-slate-200 flex flex-col z-40 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <!-- Sidebar Tabs -->
+      <div class="grid grid-cols-3 border-b border-slate-200 bg-slate-50/70 shrink-0">
+        <button type="button" data-tab="explore" class="sidebar-tab py-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 border-slate-900 text-slate-900 bg-white">
+          <i data-lucide="compass" class="w-3.5 h-3.5"></i>
+          <span>스키장 탐색</span>
+        </button>
+        <button type="button" data-tab="courses" class="sidebar-tab py-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i data-lucide="map" class="w-3.5 h-3.5"></i>
+          <span>추천 코스</span>
+        </button>
+        <button type="button" data-tab="myplan" class="sidebar-tab py-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+          <span>내 코스</span>
+          <span id="tabPlanCount" class="inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold">0</span>
+        </button>
+      </div>
+
+      <!-- Tab 1: Explore -->
+      <div id="panel-explore" class="flex-1 flex flex-col overflow-hidden">
+        <div class="p-3.5 border-b border-slate-100 space-y-2.5 shrink-0">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="searchInput" type="text" placeholder="스키장, 지역, 백년가게 검색 (예: 용평, 곤지암)" class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500" />
+          </div>
+
+          <!-- Category Filter Chips -->
+          <div id="categoryFilters" class="flex flex-wrap gap-1.5"></div>
+
+          <!-- Secondary Filters -->
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <select id="regionSelect" aria-label="권역 선택" class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:border-sky-500">
+              <option value="all">전체 권역</option>
+              <option value="강원">강원권</option>
+              <option value="경기">수도권(경기)</option>
+              <option value="전북">호남권(전북)</option>
+              <option value="경남">영남권(경남)</option>
+            </select>
+
+            <button id="centuryToggle" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-amber-50 transition">
+              <i data-lucide="award" class="w-3.5 h-3.5 text-amber-500"></i>
+              <span>백년가게 연계</span>
+            </button>
+
+            <button id="newOnlyToggle" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-sky-50 transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-sky-500"></i>
+              <span>신규 추가</span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between text-[11px] text-slate-500">
+            <span id="resultCountText">13곳 표시 중</span>
+            <span>원본 6곳 · 신규 7곳</span>
+          </div>
+        </div>
+
+        <!-- Spot List -->
+        <div id="spotList" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2.5"></div>
+
+        <!-- Vintage Guidebook Update Footnote -->
+        <div class="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 text-[11px] leading-relaxed text-slate-500 shrink-0">
+          <span class="font-semibold text-slate-700">안내:</span> 구 지도 수록 스키장 중 영업 종료·휴장한 곳(알프스·서울·스타힐·베어스타운 등)은 제외하고, 현재 운영 중인 전국 13곳을 최신 명칭으로 반영했습니다.
+        </div>
+      </div>
+
+      <!-- Tab 2: Curated Courses -->
+      <div id="panel-courses" class="hidden flex-1 overflow-y-auto custom-scroll p-3.5 space-y-3">
+        <div class="p-3 rounded-xl bg-sky-50 border border-sky-100 text-xs text-sky-900 leading-relaxed">
+          이동 동선과 설질·접근성을 고려해 구성한 추천 스키 여행 코스 3선입니다. 코스를 누르면 지도에 이동 경로가 표시됩니다.
+        </div>
+        <div id="courseList" class="space-y-3"></div>
+      </div>
+
+      <!-- Tab 3: My Plan -->
+      <div id="panel-myplan" class="hidden flex-1 flex flex-col overflow-hidden">
+        <div class="p-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">나만의 스키장 코스</h2>
+            <p class="text-[11px] text-slate-500">브라우저에 자동 저장됩니다</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="showMyPlanRouteBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">경로 보기</button>
+            <button id="clearMyPlanBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-xs font-medium transition">비우기</button>
+          </div>
+        </div>
+        <div id="myPlanList" class="flex-1 overflow-y-auto custom-scroll p-3.5 space-y-2.5"></div>
+      </div>
+    </aside>
+
+    <!-- Map Container -->
+    <main class="relative flex-1 overflow-hidden">
+      <div id="map"></div>
+
+      <!-- Legend Overlay -->
+      <div class="hidden sm:flex items-center gap-3 px-3.5 py-2 rounded-full bg-white/95 backdrop-blur border border-slate-200 shadow-sm absolute top-3 right-3 z-[500] text-xs font-medium text-slate-700">
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#0284c7]"></span>백두대간 설질권</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#4f46e5]"></span>강원 영서권</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#0d9488]"></span>수도권 근교</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#e11d48]"></span>호남·영남권</span>
+      </div>
+
+      <!-- Active Course Banner -->
+      <div id="courseBanner" class="hidden absolute top-3 left-14 right-3 sm:right-auto z-[500] bg-slate-900/95 text-white px-3.5 py-2 rounded-xl shadow-lg flex items-center gap-3 text-xs">
+        <span id="courseBannerText" class="font-medium truncate"></span>
+        <button id="clearCourseBannerBtn" type="button" class="px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 text-white font-semibold shrink-0">경로 닫기</button>
+      </div>
+
+      <!-- Floating Detail Card -->
+      <div id="detailCard" class="hidden absolute bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:bottom-4 sm:w-[400px] max-h-[74vh] bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-[550] flex flex-col">
+        <div id="detailTopBar" class="h-1.5 w-full bg-sky-600 shrink-0"></div>
+
+        <!-- Card Header -->
+        <div class="px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-2 shrink-0">
+          <div class="min-w-0">
+            <div class="flex items-center flex-wrap gap-1.5 mb-1">
+              <span id="detailCatBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold text-white bg-sky-600"></span>
+              <span id="detailNewBadge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">신규 추가</span>
+              <span id="detailRegionText" class="text-xs text-slate-500 font-medium"></span>
+            </div>
+            <h2 id="detailName" class="text-base sm:text-lg font-bold text-slate-900 leading-snug"></h2>
+            <p id="detailAlias" class="text-xs text-slate-500 mt-0.5 hidden"></p>
+          </div>
+          <button id="closeDetailBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0" aria-label="상세 카드 닫기">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- 3-Tab Mini-Guide -->
+        <div class="px-4 pb-2 shrink-0">
+          <div class="grid grid-cols-3 p-1 rounded-xl bg-slate-100 text-xs font-semibold">
+            <button type="button" data-dtab="overview" class="detail-tab py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">소개 · 팁</button>
+            <button type="button" data-dtab="century" class="detail-tab py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+              백년가게 <span id="detailCenturyBadge" class="ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">0</span>
+            </button>
+            <button type="button" data-dtab="nearby" class="detail-tab py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+              주변 명소 <span id="detailNearbyBadge" class="ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Card Body -->
+        <div id="detailContent" class="flex-1 overflow-y-auto custom-scroll px-4 pb-3 text-xs sm:text-sm"></div>
+
+        <!-- Card Footer -->
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2 shrink-0">
+          <button id="detailPlanBtn" type="button" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5"></button>
+          <a id="detailMapLink" href="https://maps.google.com" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold transition inline-flex items-center gap-1.5 shrink-0">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            <span>구글 지도</span>
+          </a>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Share / Embed Modal -->
+  <div id="shareModal" class="hidden fixed inset-0 z-[700] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="code-2" class="w-5 h-5 text-sky-600"></i>
+          <h3 class="text-base font-bold text-slate-900">GitHub Pages 공유 · 티스토리 임베드</h3>
+        </div>
+        <button id="closeShareBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" aria-label="공유 창 닫기">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs sm:text-sm">
+        <div>
+          <label for="shareUrlInput" class="block text-xs font-semibold text-slate-700 mb-1.5">GitHub Pages 배포 주소</label>
+          <div class="flex gap-2">
+            <input id="shareUrlInput" type="text" readonly value="https://deahoonkim-ai.github.io/theme-travel/3-ski-resorts.html" class="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 font-mono" />
+            <button id="copyUrlBtn" type="button" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0">URL 복사</button>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="embedCodeTextarea" class="text-xs font-semibold text-slate-700">티스토리 HTML 모드 붙여넣기 코드</label>
+            <button id="copyEmbedBtn" type="button" class="px-2.5 py-1 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">HTML 코드 복사</button>
+          </div>
+          <textarea id="embedCodeTextarea" readonly rows="7" class="w-full p-3 rounded-xl bg-slate-900 text-sky-100 font-mono text-[11px] leading-relaxed focus:outline-none"></textarea>
+        </div>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          티스토리 글쓰기 화면 우측 상단에서 <strong>HTML</strong> 모드로 전환해 붙여 넣으면 반응형 지도와 모바일 전체화면 버튼이 함께 표시됩니다.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[800] px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-xl"></div>
+
+  <script>
+    const CATEGORIES = {
+      baekdu: { label: '백두대간 설질권', color: '#0284c7', lightBg: '#e0f2fe', textColor: '#0369a1' },
+      yeongseo: { label: '강원 영서권', color: '#4f46e5', lightBg: '#e0e7ff', textColor: '#4338ca' },
+      metro: { label: '수도권 근교', color: '#0d9488', lightBg: '#ccfbf1', textColor: '#0f766e' },
+      south: { label: '호남·영남권', color: '#e11d48', lightBg: '#ffe4e6', textColor: '#be123c' }
+    };
+
+    const SPOTS = [
+      {
+        id: 'spot_yongpyong',
+        num: 1,
+        cat: 'baekdu',
+        region: '강원',
+        city: '강원 평창군',
+        name: '모나 용평 스키장',
+        alias: '구 용평리조트 · 국내 최초 스키장',
+        isNew: false,
+        lat: 37.64300,
+        lng: 128.68200,
+        address: '강원특별자치도 평창군 대관령면 올림픽로 715',
+        specs: '슬로프 28면(국내 최다) · 발왕산(1,458m) · 2018 평창올림픽 알파인 개최',
+        summary: '1975년 개장한 대한민국 최초이자 국내 최대 규모(28면)의 스키장입니다. 2018 평창 동계올림픽 알파인 스키 경기가 열린 레인보우 코스를 보유하며, 대관령 고원 특유의 풍부한 적설량 덕분에 보통 가장 길게 시즌을 운영합니다.',
+        tips: [
+          '초급자는 메가그린·옐로우 구역에서 시작하고, 숙련자는 레인보우·골드 구역으로 이동하면 동선이 깔끔합니다.',
+          '스키를 타지 않는 일행이 있다면 발왕산 관광케이블카를 타고 해발 1,458m 설경과 스카이워크를 함께 즐겨 보세요.',
+          'KTX 진부역에서 택시나 시즌 셔틀로 접근할 수 있어 겨울철 눈길 운전 부담을 줄일 수 있습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '봉평메밀미가연',
+            area: '강원 평창군 봉평면',
+            menu: '메밀막국수 · 메밀전병 · 수육',
+            desc: '중소벤처기업부 인증 백년가게로, 평창 메밀의 깊은 풍미를 살린 면 요리와 따뜻한 메밀 육수가 스키 후 식사로 잘 어울립니다.'
+          },
+          {
+            name: '송어의집',
+            area: '강원 평창군 평창읍',
+            menu: '송어회 · 송어튀김 · 매운탕',
+            desc: '평창 청정수에서 키운 송어 요리로 오랜 업력을 이어온 백년가게입니다. 겨울철 얼큰한 매운탕으로 몸을 녹이기 좋습니다.'
+          }
+        ],
+        nearby: [
+          { name: '발왕산 관광케이블카 & 기 스카이워크', desc: '리조트 내에서 바로 탑승해 정상 상고대와 백두대간 능선을 조망할 수 있습니다.' },
+          { name: '대관령 양떼목장 · 삼양라운드힐', desc: '차로 15~20분 거리에 있어 새하얀 설원 산책 코스로 연계하기 좋습니다.' }
+        ]
+      },
+      {
+        id: 'spot_phoenix',
+        num: 2,
+        cat: 'baekdu',
+        region: '강원',
+        city: '강원 평창군',
+        name: '휘닉스 스노우파크',
+        alias: '구 보광휘닉스파크',
+        isNew: false,
+        lat: 37.57837,
+        lng: 128.30538,
+        address: '강원특별자치도 평창군 봉평면 태기로 174',
+        specs: '슬로프 18면 · 최장 2.4km 파노라마 코스 · 2018 올림픽 스노보드 개최',
+        summary: '해발 1,050m 태기산 지형을 살려 설계된 평창 대표 스키장으로, 2018 평창올림픽 프리스타일·스노보드 공식 경기장으로 쓰였습니다. 정상에서 초보자도 내려올 수 있는 2.4km 파노라마 슬로프와 스노보더용 익스트림 파크가 유명합니다.',
+        tips: [
+          '초보자도 8인승 곤돌라로 정상(몽블랑)에 올라 완만한 파노라마 코스를 따라 길게 활강할 수 있습니다.',
+          '프리스타일 스키·스노보드 파크 관리 수준이 높아 보더들에게 특히 인기가 많습니다.',
+          '실내 워터파크 블루캐니언이 단지 내에 있어 스키 후 온수풀로 피로를 풀기 좋습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '봉평메밀미가연',
+            area: '강원 평창군 봉평면',
+            menu: '메밀막국수 · 메밀전 · 수육',
+            desc: '휘닉스 스노우파크와 같은 봉평면 권역에 자리한 백년가게로, 스키 일정을 마치고 들르기 동선이 매우 가깝습니다.'
+          },
+          {
+            name: '송어의집',
+            area: '강원 평창군 평창읍',
+            menu: '송어회 · 매운탕',
+            desc: '평창을 대표하는 백년가게 송어 전문점으로, 가족 단위 여행객에게 인기가 높습니다.'
+          }
+        ],
+        nearby: [
+          { name: '이효석문학관 & 봉평전통시장', desc: '차로 10분 거리에서 봉평 메밀 음식과 문학 산책을 함께 즐길 수 있습니다.' },
+          { name: '허브나라농원', desc: '흥정계곡 인근에 자리해 겨울철 온실과 카페 산책 코스로 알맞습니다.' }
+        ]
+      },
+      {
+        id: 'spot_alpensia',
+        num: 3,
+        cat: 'baekdu',
+        region: '강원',
+        city: '강원 평창군',
+        name: '알펜시아 리조트',
+        alias: '2018 평창올림픽 스키점프 주 개최지',
+        isNew: true,
+        lat: 37.66159,
+        lng: 128.67986,
+        address: '강원특별자치도 평창군 대관령면 솔봉로 325',
+        specs: '유럽형 리조트 단지 · 스키점프타워 · 워터파크 오션700',
+        summary: '대관령 고원 해발 700m대에 조성된 사계절 복합 리조트로, 2018 평창 동계올림픽 스키점프·바이애슬론·슬라이딩 경기장이 모인 곳입니다. 슬로프 규모는 아담하지만 대기 시간이 짧고 유럽풍 콘도·호텔과 가족 편의시설이 잘 갖춰져 있습니다.',
+        tips: [
+          '모나 용평과 차로 5~10분 거리라 두 곳을 묶어 2박 3일 평창 스키 여행으로 다녀오기 좋습니다.',
+          '알펜시아 스키점프타워 전망대 모노레일에 오르면 올림픽 경기장과 대관령 설경이 한눈에 펼쳐집니다.',
+          '초·중급 가족 단위 여행객이 붐비지 않게 강습받고 쉬어가기에 특히 쾌적합니다.'
+        ],
+        centuryShops: [
+          {
+            name: '봉평메밀미가연',
+            area: '강원 평창군 봉평면',
+            menu: '메밀막국수 · 메밀전병',
+            desc: '평창 여행 귀갓길 영동고속도로 방면에서 들르기 좋은 중소벤처기업부 인증 백년가게입니다.'
+          },
+          {
+            name: '송어의집',
+            area: '강원 평창군 평창읍',
+            menu: '송어회 · 송어매운탕',
+            desc: '오랜 전통을 이어온 평창 대표 송어 요리 백년가게입니다.'
+          }
+        ],
+        nearby: [
+          { name: '알펜시아 스키점프센터', desc: '국가대표 경기장 전망대와 모노레일 체험이 가능합니다.' },
+          { name: '오대산 월정사 전나무숲길', desc: '차로 25분 거리에 있어 눈 쌓인 전나무 숲 산책 명소로 손꼽힙니다.' }
+        ]
+      },
+      {
+        id: 'spot_high1',
+        num: 4,
+        cat: 'baekdu',
+        region: '강원',
+        city: '강원 정선군',
+        name: '하이원 리조트',
+        alias: '국내 3대 스키장 · 고원 파우더 설질',
+        isNew: true,
+        lat: 37.20806,
+        lng: 128.82611,
+        address: '강원특별자치도 정선군 고한읍 하이원길 265-1',
+        specs: '슬로프 18면 · 정상 밸리탑 1,376m · 표고차 643m · 곤돌라 3대',
+        summary: '백운산 자락 해발 1,376m 밸리탑과 하이원탑, 마운틴허브 3개 정상을 잇는 초대형 고원 스키장입니다. 초보자도 정상에서 4km 이상 길게 내려올 수 있는 제우스 코스와 3대의 곤돌라, 최상급 설질로 국내 3대 스키장으로 꼽힙니다.',
+        tips: [
+          '초보자는 마운틴 콘도에서 곤돌라를 타고 정상 하이원탑에 올라 제우스 코스로 내려오면 탁 트인 설경을 만끽할 수 있습니다.',
+          '정상부(1,340m) 회전 전망 레스토랑과 워터월드가 있어 가족·연인 휴양 코스로도 만족도가 높습니다.',
+          '태백선 고한역·사북역과 가까워 기차 여행으로도 접근할 수 있습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '미락정갈비',
+            area: '강원 정선군',
+            menu: '산채정식 · 돼지갈비 · 삼겹살',
+            desc: '정선 청정 산나물과 대를 이은 비법 양념으로 중소벤처기업부 백년가게에 선정된 향토음식 전문점입니다.'
+          },
+          {
+            name: '정선면옥',
+            area: '강원 정선군 정선읍',
+            menu: '막국수 · 만두국 · 편육',
+            desc: '정선 읍내에서 오랜 세월 사랑받아 온 백년가게로, 스키 여행 전후 정선아리랑시장과 함께 들르기 좋습니다.'
+          }
+        ],
+        nearby: [
+          { name: '만항재 (해발 1,330m)', desc: '차로 오를 수 있는 국내 최고 고갯길 중 하나로 겨울 상고대 드라이브 명소입니다.' },
+          { name: '정암사 수마노탑', desc: '고한읍 인근 국보 수마노탑이 있는 고즈넉한 겨울 사찰입니다.' }
+        ]
+      },
+      {
+        id: 'spot_o2',
+        num: 5,
+        cat: 'baekdu',
+        region: '강원',
+        city: '강원 태백시',
+        name: '오투리조트 스키장',
+        alias: '태백 고원 야생 스키장',
+        isNew: true,
+        lat: 37.17750,
+        lng: 128.94778,
+        address: '강원특별자치도 태백시 서학로 861',
+        specs: '태백 고원 설질 · 26/27 시즌 10면 확대 운영 · 튜브 눈썰매장',
+        summary: '함백산과 태백산맥 고원 지대에 자리해 자연 설질과 한적한 슬로프 환경이 강점인 스키장입니다. 리프트 대기 시간이 짧아 연습량을 늘리려는 스키어·보더와 눈썰매를 즐기는 가족 단위 방문객에게 호평받습니다.',
+        tips: [
+          '하이원 리조트와 차로 약 25분 거리라 두 고원 스키장을 연달아 타는 1박 2일 일정도 가능합니다.',
+          '태백 고원 특성상 체감 온도가 매우 낮으므로 넥워머, 핫팩, 방풍 장갑을 넉넉히 준비하세요.',
+          '스키 외에 튜브 눈썰매장이 잘 운영되어 어린아이와 함께 방문하기 좋습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '조선옥갈비',
+            area: '강원 태백시 시장북2길',
+            menu: '한우 물닭갈비 · 연탄 소갈비',
+            desc: '태백 시내에서 오랜 전통을 지켜온 백년가게로, 추운 고원 스키 후 따끈한 고기 요리로 원기를 채우기 좋습니다.'
+          }
+        ],
+        nearby: [
+          { name: '태백산 국립공원 & 눈축제 권역', desc: '겨울철 상고대 산행과 눈조각 전시로 유명한 대표 설경 명소입니다.' },
+          { name: '황지연못 & 검룡소', desc: '낙동강 발원지 황지연못이 시내 중심에 있어 식사 후 가볍게 둘러보기 좋습니다.' }
+        ]
+      },
+      {
+        id: 'spot_vivaldi',
+        num: 6,
+        cat: 'yeongseo',
+        region: '강원',
+        city: '강원 홍천군',
+        name: '비발디파크 스키월드',
+        alias: '구 대명홍천레저타운 스키장',
+        isNew: false,
+        lat: 37.64500,
+        lng: 127.68194,
+        address: '강원특별자치도 홍천군 서면 한치골길 262',
+        specs: '수도권 1시간대 강원권 · 야간/심야 스키 명소 · 오션월드/스노위랜드',
+        summary: '서울 잠실·강남 기준 1시간 남짓이면 닿는 강원권 최고 접근성 스키장입니다. 넓고 안전한 초·중급 슬로프와 활기찬 야간·심야 스키, 겨울 눈썰매 테마파크 스노위랜드와 오션월드까지 한곳에 모여 있습니다.',
+        tips: [
+          '수도권 주요 거점에서 유료·무료 셔틀버스가 촘촘하게 운행되어 자차 없이도 당일치기가 편리합니다.',
+          '주말 오전은 혼잡하므로 평일 야간 스키나 이른 아침 오픈런을 노리면 대기 시간을 크게 줄일 수 있습니다.',
+          '어린 자녀와 함께라면 스노위랜드(눈썰매)와 실내 워터파크 오션월드를 묶어 이용해 보세요.'
+        ],
+        centuryShops: [
+          {
+            name: '양지말화로구이',
+            area: '강원 홍천군 홍천읍',
+            menu: '고추장 화로구이 · 막국수',
+            desc: '참숯 화로에 구워 먹는 홍천 대표 고추장 삼겹살 백년가게로, 스키장 귀갓길 필수 미식 코스입니다.'
+          },
+          {
+            name: '생곡막국수',
+            area: '강원 홍천군',
+            menu: '메밀막국수 · 편육',
+            desc: '구수한 메밀 향과 정갈한 육수로 중소벤처기업부 백년가게에 선정된 홍천 노포입니다.'
+          }
+        ],
+        nearby: [
+          { name: '팔봉산 관광지', desc: '리조트 바로 인근 홍천강 변에 솟은 여덟 봉우리의 겨울 절경이 아름답습니다.' },
+          { name: '홍천 수타사 생태숲', desc: '천년 고찰 수타사와 고요한 계곡 산책로를 함께 둘러볼 수 있습니다.' }
+        ]
+      },
+      {
+        id: 'spot_elysian',
+        num: 7,
+        cat: 'yeongseo',
+        region: '강원',
+        city: '강원 춘천시',
+        name: '엘리시안 강촌 스키장',
+        alias: '전철 타고 가는 국내 유일 스키장',
+        isNew: true,
+        lat: 37.82667,
+        lng: 127.61250,
+        address: '강원특별자치도 춘천시 남산면 북한강변길 688',
+        specs: '슬로프 10면 · 경춘선 백양리역·ITX-청춘 바로 연계 · 초중급 특화',
+        summary: '경춘선 백양리(엘리시안 강촌)역과 겨울철 ITX-청춘 임시정차로 수도권에서 전철만 타고 다녀올 수 있는 국내 유일의 전철역 스키장입니다. 계곡형 구조로 바람이 덜 불고 초·중급 슬로프 비중이 높아 입문자에게 인기가 높습니다.',
+        tips: [
+          '백양리역 출구에서 스키장까지 무료 셔틀버스가 수시로 운행되어 차 막힘 걱정 없이 이동할 수 있습니다.',
+          '초급 슬로프 폭이 넓고 경사가 완만해 스키·보드 첫 강습 장소로 만족도가 높습니다.',
+          '오전 스키 후 춘천 시내로 이동해 닭갈비와 막국수로 마무리하는 당일 코스가 딱 좋습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '강촌막국수',
+            area: '강원 춘천시',
+            menu: '메밀막국수 · 감자전 · 보쌈',
+            desc: '2025년 중소벤처기업부 신규 백년가게로 선정된 춘천·강촌 권역 대표 막국수 노포입니다.'
+          },
+          {
+            name: '춘천명물닭갈비',
+            area: '강원 춘천시',
+            menu: '철판 닭갈비 · 막국수',
+            desc: '오랜 업력으로 백년가게 인증을 받은 춘천 닭갈비 맛집으로, 스키 후 든든한 한 끼로 제격입니다.'
+          }
+        ],
+        nearby: [
+          { name: '강촌 구곡폭포', desc: '겨울이면 거대한 빙벽이 장관을 이루는 춘천 대표 겨울 산책 명소입니다.' },
+          { name: '제이드가든 & 남이섬', desc: '북한강을 따라 차로 15~20분 거리에 있어 겨울 산책 코스로 연계하기 좋습니다.' }
+        ]
+      },
+      {
+        id: 'spot_wellihilli',
+        num: 8,
+        cat: 'yeongseo',
+        region: '강원',
+        city: '강원 횡성군',
+        name: '웰리힐리파크 스노우파크',
+        alias: '구 현대성우리조트 · 2024 동계청소년올림픽 경기장',
+        isNew: false,
+        lat: 37.49056,
+        lng: 128.25056,
+        address: '강원특별자치도 횡성군 둔내면 고원로 451',
+        specs: '슬로프 20면 · 술이봉(896m) 북사면 · 최장 2.6km · KTX 둔내역 인접',
+        summary: '해발 896m 술이봉 북사면에 펼쳐진 20면 규모의 정통 스키장입니다. 2024 강원 동계청소년올림픽 스노보드 경기장으로 쓰였으며, KTX 둔내역과 가까워 대중교통 접근성과 설질의 균형이 뛰어납니다.',
+        tips: [
+          'KTX 둔내역에서 리조트까지 무료 셔틀이 운행되어 서울 청량리역 기준 약 1시간 20분대에 도착할 수 있습니다.',
+          '북사면 특성상 오후 늦게까지 설질 유지력이 좋고, 스타익스프레스 등 중·상급자 코스가 알차게 구성되어 있습니다.',
+          '워터플래닛 실내 워터파크와 볼링장 등 리조트 내 부대시설이 다양합니다.'
+        ],
+        centuryShops: [
+          {
+            name: '심순녀안흥찐빵',
+            area: '강원 횡성군 안흥면',
+            menu: '전통 안흥찐빵 · 옥수수찐빵',
+            desc: '횡성을 대표하는 중소벤처기업부 인증 백년가게로, 스키장 오가는 길에 김이 모락모락 나는 찐빵을 간식으로 챙기기 좋습니다.'
+          }
+        ],
+        nearby: [
+          { name: '청태산 자연휴양림', desc: '차로 15분 거리의 울창한 잣나무 숲길로 겨울 눈꽃 산책이 일품입니다.' },
+          { name: '횡성 한우거리(둔내·횡성읍)', desc: '횡성 대표 특산물인 한우 구이를 합리적으로 맛볼 수 있습니다.' }
+        ]
+      },
+      {
+        id: 'spot_oakvalley',
+        num: 9,
+        cat: 'yeongseo',
+        region: '강원',
+        city: '강원 원주시',
+        name: '오크밸리 리조트 스키장',
+        alias: '참나무 숲속 가족·입문자 친화 스키장',
+        isNew: true,
+        lat: 37.40778,
+        lng: 127.80889,
+        address: '강원특별자치도 원주시 지정면 오크밸리1길 66',
+        specs: '제2영동고속도로 서원주IC 인접 · 완만한 광폭 슬로프 · 뮤지엄 산 연계',
+        summary: '참나무 군락지에 둘러싸인 쾌적한 리조트형 스키장으로, 넓은 폭의 완만한 초·중급 슬로프 중심이라 아이와 함께하는 가족 여행객에게 인기가 높습니다. 리조트 인근에 안도 타다오가 설계한 뮤지엄 산이 있어 예술과 겨울 레저를 함께 누릴 수 있습니다.',
+        tips: [
+          '제2영동고속도로 서원주IC·월송IC와 가까워 수도권 남부에서 접근성이 뛰어납니다.',
+          '강습과 눈썰매, 야외 산책로가 한 단지 안에 잘 모여 있어 비스키 동반 가족도 지루하지 않습니다.',
+          '리조트 내 뮤지엄 산(종이박물관·제임스 터렐관)은 사전 예약 후 스키 전후로 방문해 보세요.'
+        ],
+        centuryShops: [
+          {
+            name: '복추어탕',
+            area: '강원 원주시',
+            menu: '원주 고추장 추어탕 · 추어튀김',
+            desc: '40년 넘는 업력으로 고추장 베이스의 깊은 원주 추어탕 맛을 지켜온 백년가게입니다.'
+          },
+          {
+            name: '운채',
+            area: '강원 원주시',
+            menu: '강원나물밥 · 뽕잎황태밥',
+            desc: '강원도 청정 나물과 황태로 건강한 한정식을 선보이는 원주 대표 백년가게입니다.'
+          }
+        ],
+        nearby: [
+          { name: '뮤지엄 산 (Museum SAN)', desc: '오크밸리 단지 내 산 정상부에 자리한 세계적인 건축·미술관입니다.' },
+          { name: '소금산 그랜드밸리 (출렁다리)', desc: '차로 15분 거리에 있어 짜릿한 협곡 전망과 출렁다리를 체험할 수 있습니다.' }
+        ]
+      },
+      {
+        id: 'spot_konjiam',
+        num: 10,
+        cat: 'metro',
+        region: '경기',
+        city: '경기 광주시',
+        name: '곤지암리조트 스키장',
+        alias: '수도권 프리미엄 시간제 스키장',
+        isNew: true,
+        lat: 37.33694,
+        lng: 127.29361,
+        address: '경기도 광주시 도척면 도척윗로 278',
+        specs: '서울 강남 약 40분 · 시간제 리프트권(미타임패스) · 쾌적한 슬로프 관리',
+        summary: '서울 강남에서 차로 약 40분 거리에 있는 수도권 대표 프리미엄 스키장입니다. 국내 최초로 시간제 리프트권과 슬로프 정원제를 도입해 대기 시간이 짧고 슬로프 컨디션과 부대시설 관리 수준이 뛰어납니다.',
+        tips: [
+          '원하는 시간만큼 끊어 타는 시간제 리프트권(미타임패스)을 활용하면 반나절·퇴근 후 스키에 매우 효율적입니다.',
+          '주말 인기 시간대는 사전 온라인 예매와 모바일 퀵패스를 이용하면 매표소 대기를 줄일 수 있습니다.',
+          '스키장 옆 화담숲과 리조트 내 스파·동굴 와인레스토랑까지 함께 즐기기 좋습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '용마루',
+            area: '경기 광주시 남한산성면',
+            menu: '산나물 정식 · 토종닭 백숙',
+            desc: '직접 띄운 메주와 자연 재료로 화학조미료 없이 깊은 맛을 내는 경기 광주 대표 백년가게입니다.'
+          },
+          {
+            name: '백제장',
+            area: '경기 광주시 남한산성면',
+            menu: '한방 닭백숙 · 도토리묵',
+            desc: '남한산성 권역에서 오랜 세월 사랑받아 온 백년가게로, 겨울철 따뜻한 보양식으로 제격입니다.'
+          }
+        ],
+        nearby: [
+          { name: '화담숲 (동계 운영 확인)', desc: '곤지암리조트 바로 옆 수목원으로, 계절별 산책과 모노레일 명소입니다.' },
+          { name: '곤지암 소머리국밥 거리', desc: '리조트 입구 인근에 뜨끈한 소머리국밥 노포들이 모여 있어 야간 스키 후 식사로 인기입니다.' }
+        ]
+      },
+      {
+        id: 'spot_jisan',
+        num: 11,
+        cat: 'metro',
+        region: '경기',
+        city: '경기 이천시',
+        name: '지산 포레스트 리조트',
+        alias: '수도권 야간·연습 스키의 성지',
+        isNew: false,
+        lat: 37.21667,
+        lng: 127.34528,
+        address: '경기도 이천시 마장면 지산로 267',
+        specs: '서울·경기 남부 1시간 이내 · 초·중급 연습 특화 · 야간 스키 인기',
+        summary: '경기도 이천에 자리해 서울 강남·분당·수원·용인에서 1시간 이내로 닿는 수도권 대표 스키장입니다. 초급자·중급자 위주의 균형 잡힌 슬로프와 빠른 회전율 덕분에 퇴근 후 야간 스키와 시즌 연습용으로 꾸준한 인기를 얻고 있습니다.',
+        tips: [
+          '주말 오후보다 평일 야간 타임이 훨씬 여유로워 스키·보드 자세 연습에 최적입니다.',
+          '초보자용 선키드(에스컬레이터) 구역이 따로 마련되어 있어 처음 장비를 신는 입문자도 안전하게 배울 수 있습니다.',
+          '이천 쌀밥 거리나 테르메덴 온천을 코스로 묶으면 겨울 당일치기 힐링 여행이 완성됩니다.'
+        ],
+        centuryShops: [
+          {
+            name: '남한강송어횟집',
+            area: '경기 여주시 (인근 권역)',
+            menu: '송어회 · 매운탕',
+            desc: '국민추천제로 선정된 인근 여주 권역 백년가게로, 이천·여주 겨울 드라이브 코스와 함께 들르기 좋습니다.'
+          }
+        ],
+        nearby: [
+          { name: '이천 테르메덴 온천', desc: '차로 20분 거리에 있는 독일식 바데풀 온천으로 스키 후 피로 회복에 최고입니다.' },
+          { name: '이천 도자예술마을 (예스파크)', desc: '개성 있는 도자기 공방과 카페가 모여 있어 귀갓길에 들르기 좋습니다.' }
+        ]
+      },
+      {
+        id: 'spot_muju',
+        num: 12,
+        cat: 'south',
+        region: '전북',
+        city: '전북 무주군',
+        name: '무주덕유산리조트 스키장',
+        alias: '구 무주리조트 · 국내 유일 국립공원 스키장',
+        isNew: false,
+        lat: 35.89083,
+        lng: 127.73694,
+        address: '전북특별자치도 무주군 설천면 만선로 185',
+        specs: '정상 설천봉 1,520m · 국내 최대 표고차 775m · 실크로드 코스',
+        summary: '덕유산국립공원 자락에 자리한 국내 유일의 국립공원 내 스키장입니다. 해발 1,520m 설천봉에서 시작해 표고차 775m를 내려오는 장거리 실크로드 코스와 1997 동계유니버시아드 개최지로서의 웅장한 산악 설경이 압권입니다.',
+        tips: [
+          '만선 베이스와 설천 베이스 두 구역으로 나뉘므로, 초보자는 만선 쪽 완만한 코스나 설천봉 곤돌라+실크로드 상단을 확인하고 이동하세요.',
+          '겨울 덕유산 상고대(눈꽃)가 절정일 때는 관광 곤돌라 대기 줄이 길어지므로 주말에는 사전 예약이 필수입니다.',
+          '대전·전주·대구 등 충청·호남·영남권 모두에서 접근하기 좋은 남부권 핵심 거점입니다.'
+        ],
+        centuryShops: [
+          {
+            name: '백년가게 공식 포털 연계 (무주·인근 권역)',
+            area: '전북 무주군 · 인근 시군',
+            menu: '어죽 · 산채비빔밥 · 도리뱅뱅이',
+            desc: '중소벤처기업부 백년가게 공식 포털에서 무주 및 인근 진안·금산 권역의 최신 인증 점포를 확인해 보세요.'
+          }
+        ],
+        nearby: [
+          { name: '덕유산 향적봉 설경 트레킹', desc: '설천봉 곤돌라 하차 후 도보 20분이면 해발 1,614m 향적봉 상고대를 만납니다.' },
+          { name: '무주 머루와인동굴', desc: '적상산 중턱 동굴 안에서 지역 머루와인 시음과 와인 족욕을 즐길 수 있습니다.' }
+        ]
+      },
+      {
+        id: 'spot_edenvalley',
+        num: 13,
+        cat: 'south',
+        region: '경남',
+        city: '경남 양산시',
+        name: '에덴밸리 리조트 스키장',
+        alias: '대한민국 최남단 · 영남권 유일 스키장',
+        isNew: true,
+        lat: 35.42889,
+        lng: 128.98444,
+        address: '경상남도 양산시 원동면 어실로 1206',
+        specs: '대한민국 최남단 스키장 · 부산/울산/창원 당일치기 · 배내골IC 인접',
+        summary: '영남알프스 신불산 자락에 자리한 대한민국 최남단이자 영남권 유일의 스키장입니다. 부산·울산·대구·창원에서 당일치기로 겨울 스키와 눈썰매를 즐길 수 있는 귀중한 거점으로, 남부권 입문자와 가족 단위 방문객에게 사랑받습니다.',
+        tips: [
+          '남부 지역 특성상 기온에 따라 시즌 개·폐장 일정과 슬로프 오픈 수가 유동적이므로 방문 전 공식 홈페이지를 꼭 확인하세요.',
+          '함양울산고속도로 배내골IC를 이용하면 양산 시내 산길보다 훨씬 안전하고 빠르게 접근할 수 있습니다.',
+          '겨울철 배내골 계곡과 통도사·양산 원동 권역을 함께 묶어 1박 2일 여행으로 다녀오기 좋습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '동래할매파전',
+            area: '부산 동래구 (귀갓길 연계)',
+            menu: '동래파전 · 회국수 · 동동주',
+            desc: '부산 방면 귀갓길에 들르기 좋은 중소벤처기업부 인증 백년가게로, 해산물이 푸짐한 전통 동래파전을 맛볼 수 있습니다.'
+          }
+        ],
+        nearby: [
+          { name: '양산 통도사 (유네스코 세계유산)', desc: '차로 30분 거리의 한국 삼보사찰로, 고즈넉한 소나무 숲길이 일품입니다.' },
+          { name: '배내골 겨울 계곡', desc: '영남알프스 자락의 맑은 계곡과 펜션·카페가 모여 있는 힐링 드라이브 코스입니다.' }
+        ]
+      }
+    ];
+
+    const CURATED_COURSES = [
+      {
+        id: 'course_olympic',
+        title: '평창·횡성 올림픽 설질 투어',
+        duration: '2박 3일 · 백두대간 정통 설질',
+        color: '#0284c7',
+        desc: 'KTX 둔내·진부역 축을 따라 웰리힐리파크부터 휘닉스, 알펜시아, 모나 용평까지 2018 평창올림픽과 2024 동계청소년올림픽 무대를 완주하는 대표 코스입니다.',
+        spotIds: ['spot_wellihilli', 'spot_phoenix', 'spot_alpensia', 'spot_yongpyong']
+      },
+      {
+        id: 'course_metro',
+        title: '수도권·경춘선 당일치기 & 야간 스키',
+        duration: '당일 또는 1박 2일 · 초고속 접근',
+        color: '#0d9488',
+        desc: '서울에서 40분~1시간대에 닿는 곤지암·지산·비발디·엘리시안 강촌을 묶어 퇴근 후 야간 스키와 주말 당일치기에 최적화한 코스입니다.',
+        spotIds: ['spot_konjiam', 'spot_jisan', 'spot_vivaldi', 'spot_elysian']
+      },
+      {
+        id: 'course_highland_south',
+        title: '고원 파우더 & 남부 설경 원정',
+        duration: '2박 3일 · 장거리 설경 정복',
+        color: '#e11d48',
+        desc: '정선 하이원과 태백 오투의 최상급 고원 파우더 설질, 그리고 덕유산 무주와 최남단 양산 에덴밸리까지 전국 남북 설경을 아우르는 원정 코스입니다.',
+        spotIds: ['spot_high1', 'spot_o2', 'spot_muju', 'spot_edenvalley']
+      }
+    ];
+
+    const STORAGE_KEY = 'korea_theme_travel_myplan_v3_ski';
+    const HOSTED_URL = 'https://deahoonkim-ai.github.io/theme-travel/3-ski-resorts.html';
+
+    const state = {
+      activeTab: 'explore',
+      selectedCategory: 'all',
+      selectedRegion: 'all',
+      searchQuery: '',
+      onlyCentury: false,
+      onlyNew: false,
+      selectedSpotId: 'spot_yongpyong',
+      detailTab: 'overview',
+      myPlan: [],
+      activeCourseIds: null,
+      activeCourseLabel: ''
+    };
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          state.myPlan = parsed.filter(id => SPOTS.some(s => s.id === id));
+        }
+      }
+    } catch (e) {
+      state.myPlan = [];
+    }
+
+    function saveMyPlan() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.myPlan));
+      } catch (e) {
+        // Ignore storage errors in sandboxed iframes
+      }
+    }
+
+    // Initialize Leaflet Map
+    const map = L.map('map', {
+      center: [36.85, 128.15],
+      zoom: 7,
+      zoomControl: true
+    });
+
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 18,
+      attribution: 'Tiles &copy; Esri — Esri, HERE, Garmin, Intermap, USGS, METI/NASA'
+    }).addTo(map);
+
+    const markers = {};
+    let routeLayer = null;
+
+    function createMarkerIcon(spot, isActive) {
+      const cat = CATEGORIES[spot.cat];
+      return L.divIcon({
+        className: 'custom-div-icon',
+        html: `<div class="custom-marker ${isActive ? 'active' : ''}" style="background-color:${cat.color};">${spot.num}</div>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      });
+    }
+
+    SPOTS.forEach(spot => {
+      const marker = L.marker([spot.lat, spot.lng], {
+        icon: createMarkerIcon(spot, spot.id === state.selectedSpotId)
+      }).addTo(map);
+
+      marker.bindTooltip(`${spot.num}. ${spot.name}${spot.isNew ? ' (신규)' : ''}`, {
+        direction: 'top',
+        offset: [0, -14]
+      });
+
+      marker.on('click', () => {
+        selectSpot(spot.id, true);
+      });
+
+      markers[spot.id] = marker;
+    });
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(successMsg);
+        }).catch(() => {
+          fallbackCopy(text, successMsg);
+        });
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('복사에 실패했습니다. 텍스트를 직접 선택해 주세요.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function hasRealCenturyShop(spot) {
+      return spot.centuryShops.some(shop => !shop.name.includes('공식 포털'));
+    }
+
+    function getFilteredSpots() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return SPOTS.filter(spot => {
+        if (state.selectedCategory !== 'all' && spot.cat !== state.selectedCategory) return false;
+        if (state.selectedRegion !== 'all' && spot.region !== state.selectedRegion) return false;
+        if (state.onlyCentury && !hasRealCenturyShop(spot)) return false;
+        if (state.onlyNew && !spot.isNew) return false;
+        if (q) {
+          const hay = [
+            spot.name,
+            spot.alias,
+            spot.city,
+            spot.address,
+            spot.summary,
+            spot.specs,
+            ...spot.centuryShops.map(c => c.name + ' ' + c.menu)
+          ].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderCategoryChips() {
+      const container = document.getElementById('categoryFilters');
+      const counts = { all: SPOTS.length };
+      Object.keys(CATEGORIES).forEach(key => {
+        counts[key] = SPOTS.filter(s => s.cat === key).length;
+      });
+
+      const allActive = state.selectedCategory === 'all';
+      let html = `<button type="button" data-cat="all" class="cat-chip px-2.5 py-1 rounded-full text-xs font-semibold transition ${allActive ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">전체 ${counts.all}</button>`;
+
+      Object.entries(CATEGORIES).forEach(([key, cfg]) => {
+        const active = state.selectedCategory === key;
+        html += `<button type="button" data-cat="${key}" class="cat-chip inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition border ${active ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}" style="${active ? `background-color:${cfg.color};` : ''}">
+          <span class="w-2 h-2 rounded-full" style="background-color:${active ? '#ffffff' : cfg.color};"></span>
+          <span>${cfg.label} ${counts[key]}</span>
+        </button>`;
+      });
+
+      container.innerHTML = html;
+      container.querySelectorAll('.cat-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedCategory = btn.dataset.cat;
+          renderAll();
+        });
+      });
+    }
+
+    function renderSpotList() {
+      const filtered = getFilteredSpots();
+      document.getElementById('resultCountText').textContent = `${filtered.length}곳 표시 중`;
+
+      // Sync marker visibility
+      const visibleIds = new Set(filtered.map(s => s.id));
+      SPOTS.forEach(spot => {
+        const marker = markers[spot.id];
+        if (visibleIds.has(spot.id)) {
+          if (!map.hasLayer(marker)) marker.addTo(map);
+          marker.setIcon(createMarkerIcon(spot, spot.id === state.selectedSpotId));
+        } else {
+          if (map.hasLayer(marker)) map.removeLayer(marker);
+        }
+      });
+
+      const listEl = document.getElementById('spotList');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="py-10 text-center text-xs text-slate-500">조건에 맞는 스키장이 없습니다. 검색어나 필터를 조정해 보세요.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(spot => {
+        const cat = CATEGORIES[spot.cat];
+        const isSelected = spot.id === state.selectedSpotId;
+        const inPlan = state.myPlan.includes(spot.id);
+        const realCenturyCount = spot.centuryShops.filter(c => !c.name.includes('공식 포털')).length;
+
+        return `
+          <div data-spot-id="${spot.id}" class="spot-card p-3 rounded-xl border transition cursor-pointer ${isSelected ? 'border-sky-500 bg-sky-50/40 ring-1 ring-sky-500/30' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start gap-2.5 min-w-0">
+                <span class="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5" style="background-color:${cat.color};">${spot.num}</span>
+                <div class="min-w-0">
+                  <div class="flex items-center flex-wrap gap-1">
+                    <h3 class="text-sm font-bold text-slate-900 truncate">${spot.name}</h3>
+                    ${spot.isNew ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">신규</span>' : ''}
+                  </div>
+                  <div class="flex items-center flex-wrap gap-1.5 mt-0.5">
+                    <span class="text-[11px] font-medium text-slate-500">${spot.city}</span>
+                    ${realCenturyCount > 0 ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold">백년가게 ${realCenturyCount}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+              <button type="button" data-plan-toggle="${spot.id}" class="plan-toggle-btn px-2 py-1 rounded-lg text-[11px] font-semibold shrink-0 border transition ${inPlan ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'}">
+                ${inPlan ? '담김 ✓' : '+ 담기'}
+              </button>
+            </div>
+            <p class="mt-2 text-xs text-slate-600 line-clamp-2 leading-relaxed">${spot.summary}</p>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.spot-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.plan-toggle-btn')) return;
+          selectSpot(card.dataset.spotId, true);
+          closeMobileSidebar();
+        });
+      });
+
+      listEl.querySelectorAll('.plan-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleMyPlan(btn.dataset.planToggle);
+        });
+      });
+    }
+
+    function renderDetailCard() {
+      const card = document.getElementById('detailCard');
+      const spot = SPOTS.find(s => s.id === state.selectedSpotId);
+      if (!spot) {
+        card.classList.add('hidden');
+        return;
+      }
+
+      const cat = CATEGORIES[spot.cat];
+      card.classList.remove('hidden');
+      document.getElementById('detailTopBar').style.backgroundColor = cat.color;
+
+      const catBadge = document.getElementById('detailCatBadge');
+      catBadge.textContent = `${cat.label} #${spot.num}`;
+      catBadge.style.backgroundColor = cat.color;
+
+      const newBadge = document.getElementById('detailNewBadge');
+      newBadge.classList.toggle('hidden', !spot.isNew);
+
+      document.getElementById('detailRegionText').textContent = spot.city;
+      document.getElementById('detailName').textContent = spot.name;
+
+      const aliasEl = document.getElementById('detailAlias');
+      if (spot.alias) {
+        aliasEl.textContent = spot.alias;
+        aliasEl.classList.remove('hidden');
+      } else {
+        aliasEl.classList.add('hidden');
+      }
+
+      const realCenturyCount = spot.centuryShops.filter(c => !c.name.includes('공식 포털')).length;
+      document.getElementById('detailCenturyBadge').textContent = realCenturyCount > 0 ? realCenturyCount : '안내';
+      document.getElementById('detailNearbyBadge').textContent = spot.nearby.length;
+
+      // Update detail tab styling
+      document.querySelectorAll('.detail-tab').forEach(btn => {
+        const active = btn.dataset.dtab === state.detailTab;
+        btn.className = `detail-tab py-1.5 rounded-lg transition ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+      });
+
+      const contentEl = document.getElementById('detailContent');
+      if (state.detailTab === 'overview') {
+        contentEl.innerHTML = `
+          <div class="space-y-3 pt-1">
+            <div class="px-3 py-2 rounded-xl bg-sky-50 border border-sky-100 text-[12px] font-semibold text-sky-900">
+              ${spot.specs}
+            </div>
+            <p class="text-slate-700 leading-relaxed">${spot.summary}</p>
+            <div class="p-3 rounded-xl bg-amber-50/80 border border-amber-200/70 space-y-1.5">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-600"></i>
+                <span>실전 방문 팁</span>
+              </div>
+              <ul class="space-y-1 text-xs text-slate-700 list-disc pl-4 leading-relaxed">
+                ${spot.tips.map(t => `<li>${t}</li>`).join('')}
+              </ul>
+            </div>
+            <div class="pt-1 text-xs text-slate-500 space-y-1">
+              <div class="flex items-start gap-1.5">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0"></i>
+                <span>${spot.address}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <i data-lucide="navigation" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                <span>위도 ${spot.lat.toFixed(5)}, 경도 ${spot.lng.toFixed(5)}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.detailTab === 'century') {
+        contentEl.innerHTML = `
+          <div class="space-y-2.5 pt-1">
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200/70 text-[11px] text-amber-900 leading-relaxed">
+              중소벤처기업부가 30년 이상 업력과 우수성을 공식 인증한 인근 <strong>백년가게</strong> 연계 정보입니다.
+            </div>
+            ${spot.centuryShops.map(shop => `
+              <div class="p-3 rounded-xl border border-slate-200 bg-white space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-slate-900 text-sm">${shop.name}</span>
+                  <span class="text-[11px] text-slate-500 shrink-0">${shop.area}</span>
+                </div>
+                <div class="text-xs font-semibold text-amber-700">대표 메뉴: ${shop.menu}</div>
+                <p class="text-xs text-slate-600 leading-relaxed">${shop.desc}</p>
+              </div>
+            `).join('')}
+            <a href="https://www.sbiz.or.kr/hdst/main/ohndMarketListSmba.do" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline pt-1">
+              <span>중소벤처기업부 백년가게 공식 포털 보기</span>
+              <i data-lucide="external-link" class="w-3 h-3"></i>
+            </a>
+          </div>
+        `;
+      } else {
+        contentEl.innerHTML = `
+          <div class="space-y-2.5 pt-1">
+            ${spot.nearby.map(item => `
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1">
+                <div class="font-bold text-slate-900 text-sm">${item.name}</div>
+                <p class="text-xs text-slate-600 leading-relaxed">${item.desc}</p>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      const inPlan = state.myPlan.includes(spot.id);
+      const planBtn = document.getElementById('detailPlanBtn');
+      planBtn.innerHTML = inPlan
+        ? '<i data-lucide="check" class="w-4 h-4"></i><span>내 코스에서 빼기</span>'
+        : '<i data-lucide="plus" class="w-4 h-4"></i><span>내 코스에 담기</span>';
+      planBtn.className = `flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 ${inPlan ? 'bg-sky-700 hover:bg-sky-800 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'}`;
+
+      document.getElementById('detailMapLink').href = `https://www.google.com/maps/search/?api=1&query=${spot.lat},${spot.lng}`;
+      lucide.createIcons();
+    }
+
+    function renderCourses() {
+      const el = document.getElementById('courseList');
+      el.innerHTML = CURATED_COURSES.map(course => {
+        const spots = course.spotIds.map(id => SPOTS.find(s => s.id === id)).filter(Boolean);
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5 hover:border-sky-300 transition">
+            <div>
+              <div class="text-[11px] font-bold" style="color:${course.color};">${course.duration}</div>
+              <h3 class="text-sm font-bold text-slate-900 mt-0.5">${course.title}</h3>
+              <p class="text-xs text-slate-600 mt-1 leading-relaxed">${course.desc}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1 text-[11px] text-slate-700">
+              ${spots.map((s, idx) => `
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 font-medium">${s.name.replace(' 스키장', '').replace(' 리조트', '')}</span>
+                ${idx < spots.length - 1 ? '<span class="text-slate-400">→</span>' : ''}
+              `).join('')}
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" data-view-course="${course.id}" class="view-course-btn flex-1 py-2 rounded-lg text-xs font-semibold text-white transition" style="background-color:${course.color};">지도에서 경로 보기</button>
+              <button type="button" data-copy-course="${course.id}" class="copy-course-btn px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">내 코스로 담기</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      el.querySelectorAll('.view-course-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const course = CURATED_COURSES.find(c => c.id === btn.dataset.viewCourse);
+          if (!course) return;
+          drawRoute(course.spotIds, course.color, course.title);
+          closeMobileSidebar();
+        });
+      });
+
+      el.querySelectorAll('.copy-course-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const course = CURATED_COURSES.find(c => c.id === btn.dataset.copyCourse);
+          if (!course) return;
+          course.spotIds.forEach(id => {
+            if (!state.myPlan.includes(id)) state.myPlan.push(id);
+          });
+          saveMyPlan();
+          renderAll();
+          showToast(`'${course.title}' 스키장을 내 코스에 담았습니다.`);
+        });
+      });
+    }
+
+    function renderMyPlan() {
+      document.getElementById('headerPlanCount').textContent = state.myPlan.length;
+      document.getElementById('tabPlanCount').textContent = state.myPlan.length;
+
+      const listEl = document.getElementById('myPlanList');
+      if (state.myPlan.length === 0) {
+        listEl.innerHTML = `
+          <div class="py-12 text-center space-y-2">
+            <p class="text-xs sm:text-sm font-semibold text-slate-700">아직 담은 스키장이 없습니다</p>
+            <p class="text-xs text-slate-500">탐색 탭에서 <strong>+ 담기</strong>를 누르거나<br/>추천 코스를 불러와 나만의 동선을 만들어 보세요.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = state.myPlan.map((id, idx) => {
+        const spot = SPOTS.find(s => s.id === id);
+        if (!spot) return '';
+        const cat = CATEGORIES[spot.cat];
+        return `
+          <div class="p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2">
+            <button type="button" data-goto-spot="${spot.id}" class="goto-plan-spot flex items-center gap-2.5 min-w-0 text-left">
+              <span class="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background-color:${cat.color};">${idx + 1}</span>
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-slate-900 truncate">${spot.name}</div>
+                <div class="text-[11px] text-slate-500">${spot.city}</div>
+              </div>
+            </button>
+            <button type="button" data-remove-plan="${spot.id}" class="remove-plan-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0" aria-label="코스에서 제거">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.goto-plan-spot').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectSpot(btn.dataset.gotoSpot, true);
+          closeMobileSidebar();
+        });
+      });
+
+      listEl.querySelectorAll('.remove-plan-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          toggleMyPlan(btn.dataset.removePlan);
+        });
+      });
+
+      lucide.createIcons();
+    }
+
+    function drawRoute(spotIds, color, label) {
+      clearRoute();
+      const pts = spotIds.map(id => SPOTS.find(s => s.id === id)).filter(Boolean);
+      if (pts.length === 0) return;
+
+      // Ensure all route spots are visible on map
+      pts.forEach(s => {
+        if (!map.hasLayer(markers[s.id])) markers[s.id].addTo(map);
+      });
+
+      const latlngs = pts.map(s => [s.lat, s.lng]);
+      routeLayer = L.polyline(latlngs, {
+        color: color || '#0284c7',
+        weight: 4,
+        opacity: 0.85,
+        dashArray: '8 6'
+      }).addTo(map);
+
+      map.fitBounds(routeLayer.getBounds(), { padding: [55, 55] });
+      state.activeCourseIds = spotIds;
+      state.activeCourseLabel = label;
+
+      const banner = document.getElementById('courseBanner');
+      document.getElementById('courseBannerText').textContent = `${label} (${pts.length}곳 연결)`;
+      banner.classList.remove('hidden');
+
+      selectSpot(pts[0].id, false);
+    }
+
+    function clearRoute() {
+      if (routeLayer) {
+        map.removeLayer(routeLayer);
+        routeLayer = null;
+      }
+      state.activeCourseIds = null;
+      state.activeCourseLabel = '';
+      document.getElementById('courseBanner').classList.add('hidden');
+    }
+
+    function selectSpot(spotId, flyTo) {
+      state.selectedSpotId = spotId;
+      const spot = SPOTS.find(s => s.id === spotId);
+      if (spot && flyTo) {
+        map.flyTo([spot.lat, spot.lng], Math.max(map.getZoom(), 9), { duration: 0.6 });
+      }
+      renderSpotList();
+      renderDetailCard();
+    }
+
+    function toggleMyPlan(spotId) {
+      const idx = state.myPlan.indexOf(spotId);
+      const spot = SPOTS.find(s => s.id === spotId);
+      if (idx >= 0) {
+        state.myPlan.splice(idx, 1);
+        showToast(`${spot ? spot.name : '스키장'}을 내 코스에서 뺐습니다.`);
+      } else {
+        state.myPlan.push(spotId);
+        showToast(`${spot ? spot.name : '스키장'}을 내 코스에 담았습니다.`);
+      }
+      saveMyPlan();
+      renderAll();
+    }
+
+    function switchSidebarTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.sidebar-tab').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = `sidebar-tab py-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 transition ${active ? 'border-slate-900 text-slate-900 bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}`;
+      });
+      document.getElementById('panel-explore').classList.toggle('hidden', tabName !== 'explore');
+      document.getElementById('panel-courses').classList.toggle('hidden', tabName !== 'courses');
+      document.getElementById('panel-myplan').classList.toggle('hidden', tabName !== 'myplan');
+    }
+
+    function openMobileSidebar() {
+      document.getElementById('sidebar').classList.remove('-translate-x-full');
+      document.getElementById('sidebarBackdrop').classList.remove('hidden');
+    }
+
+    function closeMobileSidebar() {
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      document.getElementById('sidebarBackdrop').classList.add('hidden');
+    }
+
+    function updateFilterButtons() {
+      const cBtn = document.getElementById('centuryToggle');
+      cBtn.className = `inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${state.onlyCentury ? 'bg-amber-100 border-amber-300 text-amber-900 font-semibold' : 'border-slate-200 bg-white text-slate-700 hover:bg-amber-50'}`;
+
+      const nBtn = document.getElementById('newOnlyToggle');
+      nBtn.className = `inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${state.onlyNew ? 'bg-sky-100 border-sky-300 text-sky-900 font-semibold' : 'border-slate-200 bg-white text-slate-700 hover:bg-sky-50'}`;
+    }
+
+    function renderAll() {
+      renderCategoryChips();
+      updateFilterButtons();
+      renderSpotList();
+      renderDetailCard();
+      renderMyPlan();
+    }
+
+    // Event Listeners
+    document.querySelectorAll('.sidebar-tab').forEach(btn => {
+      btn.addEventListener('click', () => switchSidebarTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('.detail-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.detailTab = btn.dataset.dtab;
+        renderDetailCard();
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderSpotList();
+    });
+
+    document.getElementById('regionSelect').addEventListener('change', (e) => {
+      state.selectedRegion = e.target.value;
+      renderSpotList();
+    });
+
+    document.getElementById('centuryToggle').addEventListener('click', () => {
+      state.onlyCentury = !state.onlyCentury;
+      renderAll();
+    });
+
+    document.getElementById('newOnlyToggle').addEventListener('click', () => {
+      state.onlyNew = !state.onlyNew;
+      renderAll();
+    });
+
+    document.getElementById('detailPlanBtn').addEventListener('click', () => {
+      if (state.selectedSpotId) toggleMyPlan(state.selectedSpotId);
+    });
+
+    document.getElementById('closeDetailBtn').addEventListener('click', () => {
+      state.selectedSpotId = null;
+      renderSpotList();
+      renderDetailCard();
+    });
+
+    document.getElementById('resetViewBtn').addEventListener('click', () => {
+      clearRoute();
+      map.flyTo([36.85, 128.15], 7, { duration: 0.6 });
+    });
+
+    document.getElementById('headerPlanBtn').addEventListener('click', () => {
+      switchSidebarTab('myplan');
+      openMobileSidebar();
+    });
+
+    document.getElementById('showMyPlanRouteBtn').addEventListener('click', () => {
+      if (state.myPlan.length === 0) {
+        showToast('내 코스에 스키장을 먼저 담아 주세요.');
+        return;
+      }
+      drawRoute(state.myPlan, '#0f172a', '나만의 스키장 코스');
+      closeMobileSidebar();
+    });
+
+    document.getElementById('clearMyPlanBtn').addEventListener('click', () => {
+      if (state.myPlan.length === 0) return;
+      state.myPlan = [];
+      saveMyPlan();
+      clearRoute();
+      renderAll();
+      showToast('내 코스를 모두 비웠습니다.');
+    });
+
+    document.getElementById('clearCourseBannerBtn').addEventListener('click', clearRoute);
+
+    document.getElementById('mobileMenuBtn').addEventListener('click', openMobileSidebar);
+    document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
+
+    // Share Modal
+    const embedSnippet = `<div style="max-width: 100%; margin: 20px auto;">
+  <div style="position: relative; width: 100%; height: 760px; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);">
+    <iframe src="${HOSTED_URL}" title="전국 스키장 여행 인터랙티브 지도" width="100%" height="100%" style="border: 0; display: block;" loading="lazy" allowfullscreen></iframe>
+  </div>
+  <div style="text-align: right; margin-top: 10px;">
+    <a href="${HOSTED_URL}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 8px 14px; background: #0f172a; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; border-radius: 8px;">🗺️ 큰 화면으로 지도 보기 ↗</a>
+  </div>
+</div>`;
+
+    document.getElementById('embedCodeTextarea').value = embedSnippet;
+
+    document.getElementById('openShareBtn').addEventListener('click', () => {
+      document.getElementById('shareModal').classList.remove('hidden');
+    });
+
+    document.getElementById('closeShareBtn').addEventListener('click', () => {
+      document.getElementById('shareModal').classList.add('hidden');
+    });
+
+    document.getElementById('shareModal').addEventListener('click', (e) => {
+      if (e.target.id === 'shareModal') {
+        document.getElementById('shareModal').classList.add('hidden');
+      }
+    });
+
+    document.getElementById('copyUrlBtn').addEventListener('click', () => {
+      copyText(HOSTED_URL, 'GitHub Pages 주소를 복사했습니다.');
+    });
+
+    document.getElementById('copyEmbedBtn').addEventListener('click', () => {
+      copyText(embedSnippet, '티스토리 임베드 HTML 코드를 복사했습니다.');
+    });
+
+    // Initial Render
+    renderCourses();
+    renderAll();
+    lucide.createIcons();
+  </script>
+</body>
+</html>
