@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>테마 여행 — 수도권·강원권 국립·도립·군립·테마공원 15선 지도</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Pretendard', 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow: hidden;
+    }
+    .custom-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 12px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.32);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .custom-marker:hover,
+    .custom-marker.active {
+      transform: scale(1.22);
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.45);
+      z-index: 900 !important;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    #map {
+      width: 100%;
+      height: calc(100vh - 64px);
+      background-color: #e2e8f0;
+    }
+    .leaflet-control-attribution {
+      font-size: 10px !important;
+      background: rgba(255, 255, 255, 0.82) !important;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col select-none">
+
+  <!-- Header -->
+  <header class="h-16 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button id="mobileMenuBtn" type="button" class="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50" aria-label="목록 열기">
+        <i data-lucide="menu" class="w-4 h-4"></i>
+      </button>
+      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 shrink-0">
+        테마 여행
+      </span>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">수도권 · 강원권 공원 여행 지도</h1>
+        <p class="hidden sm:block text-xs text-slate-500 truncate">국립·도립·군립·테마공원 15선 (권역별 연재 1편) · 방문 팁 · 인근 백년가게</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button id="resetViewBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-medium text-slate-700 transition">
+        <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">권역 보기</span>
+      </button>
+      <button id="headerPlanBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-medium transition">
+        <i data-lucide="route" class="w-3.5 h-3.5"></i>
+        <span>내 코스</span>
+        <span id="headerPlanCount" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-slate-900 text-xs font-bold">0</span>
+      </button>
+      <button id="openShareBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs sm:text-sm font-semibold transition">
+        <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">공유 · 임베드</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="relative flex flex-1 overflow-hidden">
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebarBackdrop" class="hidden fixed inset-0 bg-slate-900/40 z-30 lg:hidden"></div>
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 top-16 lg:top-0 w-[330px] sm:w-[360px] bg-white border-r border-slate-200 flex flex-col z-40 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <!-- Sidebar Tabs -->
+      <div class="grid grid-cols-3 border-b border-slate-200 bg-slate-50/70 shrink-0">
+        <button type="button" data-tab="explore" class="sidebar-tab py-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 border-slate-900 text-slate-900 bg-white">
+          <i data-lucide="trees" class="w-3.5 h-3.5"></i>
+          <span>공원 탐색</span>
+        </button>
+        <button type="button" data-tab="courses" class="sidebar-tab py-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i data-lucide="map" class="w-3.5 h-3.5"></i>
+          <span>추천 코스</span>
+        </button>
+        <button type="button" data-tab="myplan" class="sidebar-tab py-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+          <span>내 코스</span>
+          <span id="tabPlanCount" class="inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold">0</span>
+        </button>
+      </div>
+
+      <!-- Tab 1: Explore -->
+      <div id="panel-explore" class="flex-1 flex flex-col overflow-hidden">
+        <div class="p-3.5 border-b border-slate-100 space-y-2.5 shrink-0">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="searchInput" type="text" placeholder="공원명, 지역, 백년가게 검색 (예: 설악산, 남한산성)" class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+          </div>
+
+          <!-- Category Filter Chips -->
+          <div id="categoryFilters" class="flex flex-wrap gap-1.5"></div>
+
+          <!-- Secondary Filters -->
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <select id="regionSelect" aria-label="지역 선택" class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:border-emerald-500">
+              <option value="all">전체 지역</option>
+              <option value="강원">강원권</option>
+              <option value="경기">경기권</option>
+              <option value="서울">서울권</option>
+              <option value="인천">인천권</option>
+            </select>
+
+            <button id="centuryToggle" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-amber-50 transition">
+              <i data-lucide="award" class="w-3.5 h-3.5 text-amber-500"></i>
+              <span>백년가게 연계</span>
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between text-[11px] text-slate-500">
+            <span id="resultCountText">15곳 표시 중</span>
+            <span>권역별 연재 1/4 · 수도권·강원</span>
+          </div>
+        </div>
+
+        <!-- Spot List -->
+        <div id="spotList" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2.5"></div>
+      </div>
+
+      <!-- Tab 2: Curated Courses -->
+      <div id="panel-courses" class="hidden flex-1 overflow-y-auto custom-scroll p-3.5 space-y-3">
+        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-xs text-emerald-900 leading-relaxed">
+          수도권과 강원권의 대표 국립·도립·군립·도시공원을 동선별로 엮은 추천 코스 3선입니다. 버튼을 누르면 지도에 이동 경로가 표시됩니다.
+        </div>
+        <div id="courseList" class="space-y-3"></div>
+      </div>
+
+      <!-- Tab 3: My Plan -->
+      <div id="panel-myplan" class="hidden flex-1 flex flex-col overflow-hidden">
+        <div class="p-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">나만의 공원 여행 코스</h2>
+            <p class="text-[11px] text-slate-500">브라우저에 자동 저장됩니다</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="showMyPlanRouteBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">경로 보기</button>
+            <button id="clearMyPlanBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-xs font-medium transition">비우기</button>
+          </div>
+        </div>
+        <div id="myPlanList" class="flex-1 overflow-y-auto custom-scroll p-3.5 space-y-2.5"></div>
+      </div>
+    </aside>
+
+    <!-- Map Container -->
+    <main class="relative flex-1 overflow-hidden">
+      <div id="map"></div>
+
+      <!-- Legend Overlay -->
+      <div class="hidden sm:flex items-center gap-3 px-3.5 py-2 rounded-full bg-white/95 backdrop-blur border border-slate-200 shadow-sm absolute top-3 right-3 z-[500] text-xs font-medium text-slate-700">
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#059669]"></span>국립공원</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#2563eb]"></span>도립공원</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#d97706]"></span>군립공원</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#7c3aed]"></span>도시·테마공원</span>
+      </div>
+
+      <!-- Active Course Banner -->
+      <div id="courseBanner" class="hidden absolute top-3 left-14 right-3 sm:right-auto z-[500] bg-slate-900/95 text-white px-3.5 py-2 rounded-xl shadow-lg flex items-center gap-3 text-xs">
+        <span id="courseBannerText" class="font-medium truncate"></span>
+        <button id="clearCourseBannerBtn" type="button" class="px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 text-white font-semibold shrink-0">경로 닫기</button>
+      </div>
+
+      <!-- Floating Detail Card -->
+      <div id="detailCard" class="hidden absolute bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:bottom-4 sm:w-[400px] max-h-[74vh] bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-[550] flex flex-col">
+        <div id="detailTopBar" class="h-1.5 w-full bg-emerald-600 shrink-0"></div>
+
+        <!-- Card Header -->
+        <div class="px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-2 shrink-0">
+          <div class="min-w-0">
+            <div class="flex items-center flex-wrap gap-1.5 mb-1">
+              <span id="detailCatBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold text-white bg-emerald-600"></span>
+              <span id="detailRegionText" class="text-xs text-slate-500 font-medium"></span>
+            </div>
+            <h2 id="detailName" class="text-base sm:text-lg font-bold text-slate-900 leading-snug"></h2>
+            <p id="detailAlias" class="text-xs text-slate-500 mt-0.5 hidden"></p>
+          </div>
+          <button id="closeDetailBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0" aria-label="상세 카드 닫기">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- 3-Tab Mini-Guide -->
+        <div class="px-4 pb-2 shrink-0">
+          <div class="grid grid-cols-3 p-1 rounded-xl bg-slate-100 text-xs font-semibold">
+            <button type="button" data-dtab="overview" class="detail-tab py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition">소개 · 팁</button>
+            <button type="button" data-dtab="century" class="detail-tab py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+              백년가게 <span id="detailCenturyBadge" class="ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">0</span>
+            </button>
+            <button type="button" data-dtab="nearby" class="detail-tab py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+              주변 명소 <span id="detailNearbyBadge" class="ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Card Body -->
+        <div id="detailContent" class="flex-1 overflow-y-auto custom-scroll px-4 pb-3 text-xs sm:text-sm"></div>
+
+        <!-- Card Footer -->
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2 shrink-0">
+          <button id="detailPlanBtn" type="button" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5"></button>
+          <a id="detailMapLink" href="https://maps.google.com" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold transition inline-flex items-center gap-1.5 shrink-0">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            <span>구글 지도</span>
+          </a>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Share / Embed Modal -->
+  <div id="shareModal" class="hidden fixed inset-0 z-[700] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="code-2" class="w-5 h-5 text-emerald-600"></i>
+          <h3 class="text-base font-bold text-slate-900">GitHub Pages 공유 · 티스토리 임베드</h3>
+        </div>
+        <button id="closeShareBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" aria-label="공유 창 닫기">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs sm:text-sm">
+        <div>
+          <label for="shareUrlInput" class="block text-xs font-semibold text-slate-700 mb-1.5">GitHub Pages 배포 주소</label>
+          <div class="flex gap-2">
+            <input id="shareUrlInput" type="text" readonly value="https://deahoonkim-ai.github.io/theme-travel/4-1-parks-metro-gangwon.html" class="flex-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 font-mono" />
+            <button id="copyUrlBtn" type="button" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0">URL 복사</button>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="embedCodeTextarea" class="text-xs font-semibold text-slate-700">티스토리 HTML 모드 붙여넣기 코드</label>
+            <button id="copyEmbedBtn" type="button" class="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">HTML 코드 복사</button>
+          </div>
+          <textarea id="embedCodeTextarea" readonly rows="7" class="w-full p-3 rounded-xl bg-slate-900 text-emerald-100 font-mono text-[11px] leading-relaxed focus:outline-none"></textarea>
+        </div>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          티스토리 글쓰기 우측 상단에서 <strong>HTML</strong> 모드로 전환해 붙여 넣으면 반응형 지도와 모바일 전체화면 버튼이 함께 표시됩니다.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[800] px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-xl"></div>
+
+  <script>
+    const CATEGORIES = {
+      national: { label: '국립공원', color: '#059669' },
+      provincial: { label: '도립공원', color: '#2563eb' },
+      county: { label: '군립공원', color: '#d97706' },
+      urban: { label: '도시·테마공원', color: '#7c3aed' }
+    };
+
+    const SPOTS = [
+      {
+        id: 'pk_seoraksan',
+        num: 1,
+        cat: 'national',
+        region: '강원',
+        city: '강원 속초·양양·인제',
+        name: '설악산국립공원',
+        alias: '대한민국 대표 암릉 명산 · 유네스코 생물권보전지역',
+        lat: 37.75000,
+        lng: 128.48333,
+        address: '강원특별자치도 속초시 설악산로 833 (소공원 권역)',
+        specs: '대청봉 1,708m · 울산바위 · 권금성 케이블카 · 사계절 절경',
+        summary: '기암괴석과 깊은 계곡, 사계절 단풍과 설경이 어우러진 대한민국 대표 국립공원입니다. 소공원에서 권금성 케이블카와 신흥사, 비룡폭포까지 가볍게 걷는 코스부터 울산바위·대청봉 종주까지 폭넓게 즐길 수 있습니다.',
+        tips: [
+          '가을 단풍철과 주말에는 소공원 주차장이 일찍 만차되므로 오전 8시 이전 도착을 추천합니다.',
+          '등산이 부담스럽다면 설악 케이블카(권금성)와 신흥사·비룡폭포 산책로를 조합하면 만족도가 높습니다.',
+          '인제 백담사·오색 약수터 방면으로 진입하면 외설악과 또 다른 내설악의 고요한 매력을 만날 수 있습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '함흥막국수',
+            area: '강원 속초시 중앙로54번길',
+            menu: '명태회막국수 · 수육',
+            desc: '속초 시내에서 오랜 세월 사랑받아 온 중소벤처기업부 인증 백년가게로, 산행 후 새콤달콤한 회막국수로 입맛을 돋우기 좋습니다.'
+          },
+          {
+            name: '감자바우집',
+            area: '강원 속초시',
+            menu: '감자옹심이 · 감자전',
+            desc: '강원도 향토 음식인 쫀득한 감자옹심이로 백년가게에 선정된 속초 대표 노포입니다.'
+          }
+        ],
+        nearby: [
+          { name: '속초중앙시장 & 아바이마을', desc: '설악산 소공원에서 차로 15~20분 거리에 있어 먹거리와 갯배 체험을 함께 즐길 수 있습니다.' },
+          { name: '영금정 & 속초등대전망대', desc: '동해 바다가 한눈에 펼쳐지는 해안 산책 명소입니다.' }
+        ]
+      },
+      {
+        id: 'pk_odaesan',
+        num: 2,
+        cat: 'national',
+        region: '강원',
+        city: '강원 평창·강릉',
+        name: '오대산국립공원',
+        alias: '천년 전나무숲길 · 월정사 & 상원사',
+        lat: 37.72403,
+        lng: 128.59978,
+        address: '강원특별자치도 평창군 진부면 오대산로 374-8 (월정사 권역)',
+        specs: '비로봉 1,565m · 월정사 전나무숲길 · 선재길 트레킹',
+        summary: '부드러운 육산 능선과 울창한 전나무 숲, 천년 고찰 월정사·상원사를 품은 국립공원입니다. 월정사 일주문에서 이어지는 1km 전나무숲길과 계곡을 따라 걷는 선재길은 남녀노소 누구나 걷기 좋은 힐링 코스입니다.',
+        tips: [
+          '월정사 전나무숲길은 평탄한 흙길이라 유모차나 어르신 동반 가족 여행에도 부담이 없습니다.',
+          '월정사에서 상원사까지 이어지는 선재길(약 9km)은 구간별로 시내버스를 연계해 편도 트레킹이 가능합니다.',
+          '강릉 소금강 계곡 방면으로 넘어가면 기암괴석과 폭포가 어우러진 또 다른 오대산을 만날 수 있습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '봉평메밀미가연',
+            area: '강원 평창군 봉평면',
+            menu: '메밀막국수 · 메밀전병 · 수육',
+            desc: '평창 메밀의 고소한 풍미를 살린 중소벤처기업부 인증 백년가게입니다.'
+          },
+          {
+            name: '송어의집',
+            area: '강원 평창군 평창읍',
+            menu: '송어회 · 매운탕',
+            desc: '청정 평창 송어 요리로 오랜 업력을 이어온 평창 대표 백년가게입니다.'
+          }
+        ],
+        nearby: [
+          { name: '상원사 & 적멸보궁', desc: '국보 상원사 동종이 보관된 고즈넉한 산사로 겨울 설경이 특히 아름답습니다.' },
+          { name: '대관령 양떼목장', desc: '차로 25분 거리에 있어 탁 트인 고원 목장 산책을 연계하기 좋습니다.' }
+        ]
+      },
+      {
+        id: 'pk_chiaksan',
+        num: 3,
+        cat: 'national',
+        region: '강원',
+        city: '강원 원주시',
+        name: '치악산국립공원',
+        alias: '구룡사 계곡과 비로봉 삼층돌탑',
+        lat: 37.37169,
+        lng: 128.05051,
+        address: '강원특별자치도 원주시 소초면 무쇠점2길 26 (구룡지구)',
+        specs: '비로봉 1,288m · 구룡사 계곡 · 세렴폭포 · 단풍 명소',
+        summary: '원주 동쪽을 감싸며 웅장한 산세를 자랑하는 국립공원입니다. 구룡사에서 세렴폭포까지 이어지는 울창한 소나무·계곡 숲길은 가벼운 산책에 좋고, 비로봉 정상에 오르면 세 기의 웅장한 돌탑과 백두대간 조망이 펼쳐집니다.',
+        tips: [
+          '가벼운 나들이라면 구룡사~세렴폭포 왕복 코스를, 본격 산행이라면 사다리병창 코스를 추천합니다.',
+          '여름철에는 구룡계곡 숲 그늘이 깊고 시원해 피서 트레킹지로 인기가 높습니다.',
+          '원주 시내와 가까워 산행 후 백년가게에서 식사하고 뮤지엄 산이나 소금산으로 이동하기 좋습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '복추어탕',
+            area: '강원 원주시',
+            menu: '원주 고추장 추어탕 · 추어튀김',
+            desc: '40년 넘게 고추장 베이스의 진한 원주 추어탕 맛을 지켜온 중소벤처기업부 백년가게입니다.'
+          },
+          {
+            name: '운채',
+            area: '강원 원주시',
+            menu: '강원나물밥 · 뽕잎황태밥',
+            desc: '강원도 청정 나물과 황태로 정갈한 한 상을 차려내는 원주 백년가게입니다.'
+          }
+        ],
+        nearby: [
+          { name: '원주 소금산 그랜드밸리', desc: '출렁다리와 잔도, 울렁다리가 이어지는 원주 대표 협곡 관광지입니다.' },
+          { name: '뮤지엄 산 (Museum SAN)', desc: '자연과 건축이 어우러진 미술관으로 여유로운 오후 코스로 제격입니다.' }
+        ]
+      },
+      {
+        id: 'pk_taebaeksan',
+        num: 4,
+        cat: 'national',
+        region: '강원',
+        city: '강원 태백시',
+        name: '태백산국립공원',
+        alias: '구 태백산도립공원 · 2016년 제22호 국립공원 승격',
+        lat: 37.05450,
+        lng: 128.91667,
+        address: '강원특별자치도 태백시 태백산로 4778 (당골광장 권역)',
+        specs: '장군봉 1,567m · 천제단 · 주목 군락지 · 겨울 눈꽃 명산',
+        summary: '옛 지도에서는 도립공원으로 소개되었으나 2016년 대한민국 제22호 국립공원으로 승격된 민족의 영산입니다. 산세가 완만해 초보자도 천제단과 천년 주목 군락지, 겨울 상고대 설경을 비교적 수월하게 만날 수 있습니다.',
+        tips: [
+          '유일사 주차장에서 출발하면 천제단까지 가장 완만하고 짧은 코스(왕복 약 4시간)로 오를 수 있습니다.',
+          '당골광장 쪽에는 태백석탄박물관과 눈축제 행사장이 있어 겨울 가족 여행지로도 좋습니다.',
+          '겨울 산행 시 정상부 바람이 매우 강하므로 아이젠과 방풍 장비를 반드시 챙기세요.'
+        ],
+        centuryShops: [
+          {
+            name: '조선옥갈비',
+            area: '강원 태백시 시장북2길',
+            menu: '한우 물닭갈비 · 연탄 소갈비',
+            desc: '태백 시내에서 오랜 전통을 이어온 백년가게로, 산행 후 따뜻한 고기 요리로 몸을 녹이기 좋습니다.'
+          }
+        ],
+        nearby: [
+          { name: '한강 발원지 검룡소', desc: '석회암 암반에서 솟아나는 한강 공식 발원지로 숲길 산책이 상쾌합니다.' },
+          { name: '태백 황지연못', desc: '낙동강 발원지 연못이 도심 공원으로 조성되어 식사 후 둘러보기 좋습니다.' }
+        ]
+      },
+      {
+        id: 'pk_bukhansan',
+        num: 5,
+        cat: 'national',
+        region: '서울',
+        city: '서울·경기 고양·의정부',
+        name: '북한산국립공원',
+        alias: '도심 속 거대한 화강암 봉우리 · 북한산 둘레길',
+        lat: 37.70338,
+        lng: 127.03217,
+        address: '서울특별시 성북구 보국문로 262 (정릉·북한산성 권역)',
+        specs: '백운대 836m · 북한산성 · 둘레길 21개 구간 · 지하철 접근',
+        summary: '세계적으로 드문 대도시 인접 국립공원으로, 백운대·인수봉·만경대의 웅장한 화강암 봉우리와 조선시대 북한산성이 어우러집니다. 정상 등반뿐 아니라 21개 구간의 북한산 둘레길이 잘 정비되어 사계절 사랑받습니다.',
+        tips: [
+          '백운대 최단 코스는 우이신설선 북한산우이역에서 도선사 입구(백운대탐방지원센터)로 오르는 길입니다.',
+          '가벼운 산책을 원한다면 정릉계곡길이나 평창동·우이동 방면 둘레길 구간을 추천합니다.',
+          '주말 오전에는 주요 탐방로 입구 주차가 혼잡하므로 지하철·버스 등 대중교통 이용이 훨씬 편합니다.'
+        ],
+        centuryShops: [
+          {
+            name: '옛날중국집',
+            area: '서울 성북구',
+            menu: '옛날짜장 · 짬뽕 · 탕수육',
+            desc: '정릉·성북 권역에서 오랜 시간 단골을 지켜온 중소벤처기업부 인증 백년가게입니다.'
+          },
+          {
+            name: '㈜오뎅식당',
+            area: '경기 의정부시 (도봉·의정부 권역)',
+            menu: '의정부 원조 부대찌개',
+            desc: '북한산 북쪽 도봉산·의정부 방면 하산길에 들르기 좋은 대표 백년가게입니다.'
+          }
+        ],
+        nearby: [
+          { name: '은평한옥마을 & 진관사', desc: '북한산 서쪽 자락의 고즈넉한 한옥 풍경과 계곡 사찰이 어우러진 명소입니다.' },
+          { name: '정릉 (유네스코 조선왕릉)', desc: '북한산 정릉 탐방로와 가까워 숲길 산책을 함께 즐기기 좋습니다.' }
+        ]
+      },
+      {
+        id: 'pk_namhansanseong',
+        num: 6,
+        cat: 'provincial',
+        region: '경기',
+        city: '경기 광주시',
+        name: '남한산성도립공원',
+        alias: '유네스코 세계유산 · 5대 성곽 트레킹 코스',
+        lat: 37.47803,
+        lng: 127.18419,
+        address: '경기도 광주시 남한산성면 남한산성로 731',
+        specs: '유네스코 세계유산 · 수어장대 · 5개 성곽 탐방코스 · 서울 야경',
+        summary: '조선시대 한양을 지키던 4대 요새 중 하나이자 유네스코 세계유산으로 등재된 산성 공원입니다. 소나무 숲과 성곽길을 따라 걸으며 수어장대와 서문 전망대에서 서울 도심과 잠실 일대 파노라마 조망을 감상할 수 있습니다.',
+        tips: [
+          '가장 인기 있는 1코스(산성로터리~북문~서문~수어장대~남문, 약 3.8km)는 1시간 20분이면 여유롭게 완주합니다.',
+          '서문(우익문) 전망대는 해 질 녘 노을과 서울 야경 명소로 사진 애호가들에게 인기가 높습니다.',
+          '주말 산성로터리 주차장은 빠르게 만차되므로 지하철 8호선 산성역에서 9번·9-1번 버스를 이용하면 편리합니다.'
+        ],
+        centuryShops: [
+          {
+            name: '용마루',
+            area: '경기 광주시 남한산성면',
+            menu: '산나물 정식 · 토종닭 백숙',
+            desc: '직접 띄운 메주와 자연 재료로 깊은 맛을 내는 남한산성 바로 안쪽의 백년가게입니다.'
+          },
+          {
+            name: '백제장',
+            area: '경기 광주시 남한산성면',
+            menu: '한방 닭백숙 · 도토리묵 · 파전',
+            desc: '남한산성 성곽 산책 후 푸짐하게 식사하기 좋은 중소벤처기업부 인증 백년가게입니다.'
+          }
+        ],
+        nearby: [
+          { name: '남한산성 행궁', desc: '조선 왕실의 임시 궁궐로 복원되어 성곽길과 함께 둘러보기 좋습니다.' },
+          { name: '남한산성 전통공원 카페거리', desc: '산성로터리 주변에 한옥 카페와 전통 찻집이 모여 있습니다.' }
+        ]
+      },
+      {
+        id: 'pk_gyeongpo',
+        num: 7,
+        cat: 'provincial',
+        region: '강원',
+        city: '강원 강릉시',
+        name: '경포도립공원',
+        alias: '관동팔경 경포대 · 경포호 & 송림 해변',
+        lat: 37.79500,
+        lng: 128.89667,
+        address: '강원특별자치도 강릉시 경포로 365 (경포대 일원)',
+        specs: '보물 경포대 · 경포호 4.3km 자전거길 · 경포해변 송림',
+        summary: '관동팔경의 으뜸으로 꼽히는 경포대와 잔잔한 석호 경포호, 울창한 해송 숲 너머 펼쳐지는 동해 바다가 한데 어우러진 공원입니다. 봄 벚꽃길부터 여름 해변, 가을 단풍, 겨울 설경까지 사계절 걷기 좋은 강릉 대표 명소입니다.',
+        tips: [
+          '경포호 둘레길(약 4.3km)은 평탄하게 정비되어 자전거를 대여해 한 바퀴 돌기에 최적입니다.',
+          '경포대 누각에 올라 호수와 멀리 동해 바다를 함께 바라본 뒤, 해송 숲길을 따라 경포해변으로 걸어가 보세요.',
+          '초당순두부마을이 바로 인접해 있어 아침 산책 후 순두부 식사로 동선을 잡으면 완벽합니다.'
+        ],
+        centuryShops: [
+          {
+            name: '초당할머니순두부',
+            area: '강원 강릉시 초당순두부길',
+            menu: '초당순두부 백반 · 모두부',
+            desc: '동해 바닷물을 간수로 사용해 담백한 순두부를 빚어내는 국민추천 백년가게입니다.'
+          },
+          {
+            name: '동화가든짬뽕순두부',
+            area: '강원 강릉시 초당동',
+            menu: '원조 짬뽕순두부 · 초당순두부',
+            desc: '얼큰한 짬뽕 국물과 부드러운 순두부를 결합해 전국적 명성을 얻은 강릉 백년가게입니다.'
+          }
+        ],
+        nearby: [
+          { name: '오죽헌 & 선교장', desc: '경포호에서 차로 5~10분 거리에 자리한 조선시대 대표 유적과 고택입니다.' },
+          { name: '허균·허난설헌 기념공원', desc: '초당 솔숲 사이에 고즈넉한 생가 터와 산책로가 조성되어 있습니다.' }
+        ]
+      },
+      {
+        id: 'pk_naksan',
+        num: 8,
+        cat: 'provincial',
+        region: '강원',
+        city: '강원 양양군',
+        name: '낙산 권역 (구 낙산도립공원)',
+        alias: '관동팔경 의상대 · 홍련암 · 낙산해변',
+        lat: 38.12472,
+        lng: 128.62806,
+        address: '강원특별자치도 양양군 강현면 낙산사로 100 (낙산사 일원)',
+        specs: '사적 낙산사 · 의상대 해돋이 · 해수관음상 · 낙산해변',
+        summary: '옛 지도에서는 낙산도립공원으로 지정되었던 양양의 대표 해안 명승 권역(2016년 도립공원 해제 후 사적·관광지로 보존)입니다. 절벽 위 의상대와 홍련암, 웅장한 해수관음상, 그리고 넓게 펼쳐진 낙산해변이 한눈에 이어집니다.',
+        tips: [
+          '일출 감상을 원한다면 의상대 주차장(후문 방면)으로 진입하면 홍련암과 의상대까지 가장 빠르게 닿습니다.',
+          '낙산사 경내를 천천히 둘러본 뒤 소나무 숲길을 따라 아래쪽 낙산해변 산책로로 내려오면 동선이 매끄럽습니다.',
+          '인근 설악산이나 속초 시내와 차로 20분 이내 거리라 함께 묶기 좋습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '함흥막국수',
+            area: '강원 속초시 (인근 20분)',
+            menu: '명태회막국수 · 수육',
+            desc: '낙산사에서 북쪽 속초 방면으로 이동할 때 들르기 좋은 중소벤처기업부 인증 백년가게입니다.'
+          }
+        ],
+        nearby: [
+          { name: '양양 하조대 & 서피비치', desc: '기암절벽 위 소나무 정자 하조대와 이국적인 해변 풍경을 즐길 수 있습니다.' },
+          { name: '남애항 · 물치항', desc: '동해안의 정취가 살아 있는 양양 대표 항구 산책 명소입니다.' }
+        ]
+      },
+      {
+        id: 'pk_myeongjisan',
+        num: 9,
+        cat: 'county',
+        region: '경기',
+        city: '경기 가평군',
+        name: '명지산군립공원',
+        alias: '경기도 제2고봉(1,267m) · 명지계곡 & 명지폭포',
+        lat: 37.93389,
+        lng: 127.43639,
+        address: '경기도 가평군 북면 가화로 2050 권역 (익근리 탐방안내소)',
+        specs: '해발 1,267m · 명지계곡 · 승천사 · 가을 단풍 명소',
+        summary: '경기도에서 화악산 다음으로 높은 해발 1,267m 명지산과 맑고 깊은 명지계곡을 품은 군립공원입니다. 울창한 원시림과 맑은 계곡물, 가을철 계곡을 붉게 물들이는 단풍 절경이 수도권 등산객들에게 큰 사랑을 받습니다.',
+        tips: [
+          '가벼운 트레킹이라면 익근리 주차장에서 승천사를 거쳐 명지폭포까지만 다녀오는 계곡 산책 코스가 좋습니다.',
+          '정상(명지1봉)까지는 계곡을 여러 번 건너며 오르는 본격 산행 코스이므로 등산화와 스틱을 준비하세요.',
+          '가평 잣숲과 계곡 카페들이 진입 도로를 따라 이어져 드라이브 코스로도 매력적입니다.'
+        ],
+        centuryShops: [
+          {
+            name: '유일관',
+            area: '경기 가평군',
+            menu: '닭갈비 · 막국수',
+            desc: '가평 권역에서 오랜 업력을 이어온 백년가게로, 명지산 산행 후 든든하게 식사하기 좋습니다.'
+          }
+        ],
+        nearby: [
+          { name: '아침고요수목원', desc: '사계절 정원과 겨울 오색별빛정원전으로 유명한 가평 대표 수목원입니다.' },
+          { name: '자라섬 & 남이섬', desc: '북한강 변을 따라 여유로운 산책과 드라이브를 연계할 수 있습니다.' }
+        ]
+      },
+      {
+        id: 'pk_cheonmasan',
+        num: 10,
+        cat: 'county',
+        region: '경기',
+        city: '경기 남양주시',
+        name: '천마산군립공원',
+        alias: '수도권 야생화 보고 · 사계절 당일 산행 명산',
+        lat: 37.67889,
+        lng: 127.27306,
+        address: '경기도 남양주시 화도읍 묵현리 산1 (천마산관리소 권역)',
+        specs: '해발 812m · 봄 야생화 군락 · 잣나무 숲 · 경춘선 천마산역',
+        summary: '서울 동북부에서 접근성이 뛰어난 해발 812m의 웅장한 산으로, 봄철 복수초·얼레지 등 희귀 야생화가 지천으로 피어나 수도권 야생화 천국으로 불립니다. 정상에 오르면 북한강과 서울 동부권 전경이 시원하게 트입니다.',
+        tips: [
+          '경춘선 천마산역이나 평내호평역에서 버스로 들머리(수진사 입구 또는 천마산관리소)까지 쉽게 닿습니다.',
+          '수진사 방면 코스는 비교적 짧지만 경사가 가파르고, 호평동(천마의집) 코스는 잣나무 숲길이 아늑합니다.',
+          '봄철(3~5월) 야생화 탐방 시 지정 탐방로를 벗어나지 않도록 주의해 주세요.'
+        ],
+        centuryShops: [
+          {
+            name: '㈜오뎅식당',
+            area: '경기 의정부시 (인근 권역)',
+            menu: '의정부 원조 부대찌개',
+            desc: '경기 동북부 산행 후 귀갓길에 들르기 좋은 대표 중소벤처기업부 백년가게입니다.'
+          }
+        ],
+        nearby: [
+          { name: '남양주 물의정원', desc: '북한강 변 수변 산책로와 계절 꽃밭이 아름다운 힐링 공원입니다.' },
+          { name: '광릉수목원 (국립수목원)', desc: '사전 예약제로 운영되는 500년 역사의 울창한 천연림입니다.' }
+        ]
+      },
+      {
+        id: 'pk_gongjaksan',
+        num: 11,
+        cat: 'county',
+        region: '강원',
+        city: '강원 홍천군',
+        name: '공작산군립공원',
+        alias: '공작이 날개를 편 형상 · 수타사 생태숲 & 산소길',
+        lat: 37.67761,
+        lng: 127.93083,
+        address: '강원특별자치도 홍천군 영귀미면 수타사로 473 (수타사 권역)',
+        specs: '해발 887m · 천년고찰 수타사 · 수타사 생태숲 · 귕소 출렁다리',
+        summary: '산 정상에서 바라본 능선이 공작이 날개를 펼친 모습과 닮아 이름 붙은 홍천 대표 군립공원입니다. 기슭에 자리한 천년 고찰 수타사와 맑은 계곡을 따라 이어지는 산소길(생태숲)은 등산 없이도 걷기 좋은 힐링 명소입니다.',
+        tips: [
+          '등산이 목적이라면 공작현에서 정상(887m)을 오르고, 가벼운 산책이라면 수타사 생태숲~귕소 출렁다리 코스를 추천합니다.',
+          '수타사 경내에는 보물 월인석보와 고즈넉한 대적광전이 있어 아이와 함께하는 역사 산책에도 좋습니다.',
+          '홍천 읍내 백년가게 화로구이와 묶어 당일치기 드라이브 코스로 다녀오기 알맞습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '양지말화로구이',
+            area: '강원 홍천군 홍천읍',
+            menu: '고추장 화로구이 · 막국수',
+            desc: '참숯 화로에 구워 먹는 홍천 대표 고추장 삼겹살 백년가게입니다.'
+          },
+          {
+            name: '생곡막국수',
+            area: '강원 홍천군',
+            menu: '메밀막국수 · 편육',
+            desc: '깊은 메밀 향과 정갈한 육수로 중소벤처기업부 백년가게에 선정된 홍천 노포입니다.'
+          }
+        ],
+        nearby: [
+          { name: '홍천 은행나무숲 (10월 개방)', desc: '가을철 2,000여 그루 은행나무가 황금빛 장관을 이루는 명소입니다.' },
+          { name: '팔봉산 관광지', desc: '홍천강이 휘감아 도는 여덟 봉우리의 수려한 풍경을 만날 수 있습니다.' }
+        ]
+      },
+      {
+        id: 'pk_daeiri',
+        num: 12,
+        cat: 'county',
+        region: '강원',
+        city: '강원 삼척시',
+        name: '대이동굴군립공원',
+        alias: '천연기념물 환선굴 · 대금굴 석회동굴 지대',
+        lat: 37.32500,
+        lng: 129.00833,
+        address: '강원특별자치도 삼척시 신기면 환선로 800',
+        specs: '천연기념물 제178호 · 동양 최대급 환선굴 · 모노레일 운영',
+        summary: '수억 년 세월이 빚어낸 석회암 카르스트 지형과 거대한 환선굴·대금굴을 품은 삼척의 대표 군립공원입니다. 동굴 내부는 사계절 서늘한 기온을 유지해 여름철 피서지와 아이들 지질 체험 여행지로 인기가 높습니다.',
+        tips: [
+          '환선굴 입구까지 가파른 오르막이 있으므로 모노레일을 이용하면 체력을 크게 아낄 수 있습니다.',
+          '대금굴은 100% 사전 인터넷 예매제로 운영되므로 방문 전 예약 현황을 꼭 확인하세요.',
+          '동굴 내부 바닥이 습하고 미끄러우므로 미끄럼 방지 운동화와 얇은 겉옷을 챙기면 좋습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '동막막국수',
+            area: '강원 삼척시',
+            menu: '메밀막국수 · 수육',
+            desc: '삼척 지역에서 오랜 세월 사랑받아 온 중소벤처기업부 인증 백년가게입니다.'
+          },
+          {
+            name: '동승춘',
+            area: '강원 삼척시 대학로',
+            menu: '짜장면 · 짬뽕 · 탕수육',
+            desc: '삼척 시내에서 깊은 업력을 이어온 백년가게 중식당입니다.'
+          }
+        ],
+        nearby: [
+          { name: '삼척 해상케이블카 & 장호항', desc: '투명한 에메랄드빛 바다 위를 가로지르는 삼척 대표 해안 명소입니다.' },
+          { name: '죽서루 (국보)', desc: '오십천 절벽 위에 세워진 관동팔경 제1루로 삼척 시내와 바로 맞닿아 있습니다.' }
+        ]
+      },
+      {
+        id: 'pk_seoulgrandpark',
+        num: 13,
+        cat: 'urban',
+        region: '경기',
+        city: '경기 과천시',
+        name: '서울대공원',
+        alias: '동물원 · 테마가든 장미원 · 산림욕장 & 현대미술관',
+        lat: 37.43060,
+        lng: 127.01720,
+        address: '경기도 과천시 대공원광장로 102',
+        specs: '지하철 4호선 대공원역 · 서울동물원 · 치유의 숲 · 호수 둘레길',
+        summary: '청계산 자락 913만㎡ 부지에 서울동물원, 테마가든(장미원), 산림욕장, 국립현대미술관 과천관이 한데 모인 수도권 대표 종합 공원입니다. 호수 둘레길과 스카이리프트, 치유의 숲까지 온 가족이 하루 종일 머물기 좋습니다.',
+        tips: [
+          '지하철 4호선 대공원역 2번 출구에서 바로 연결되어 주말 주차 혼잡 없이 방문할 수 있습니다.',
+          '동물원 상단까지 스카이리프트를 타고 올라간 뒤 걸어 내려오면 경사가 완만해 훨씬 수월합니다.',
+          '5~6월 테마가든 장미 축제와 가을 호수 단풍 산책 시즌이 특히 아름답습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '태극당',
+            area: '서울 중구 (4호선 연계)',
+            menu: '모나카 아이스크림 · 단팥빵 · 전병',
+            desc: '1946년 창업한 서울에서 가장 오래된 빵집이자 백년가게 국민추천 1호점입니다. 지하철 4호선·3호선으로 연계 방문하기 좋습니다.'
+          }
+        ],
+        nearby: [
+          { name: '국립현대미술관 과천관', desc: '공원 내 청계산 숲속에 자리한 대표 현대미술관으로 순환버스로 이동할 수 있습니다.' },
+          { name: '국립과천과학관', desc: '대공원역 바로 맞은편에 있어 아이 동반 나들이 코스로 완벽하게 이어집니다.' }
+        ]
+      },
+      {
+        id: 'pk_incheongrandpark',
+        num: 14,
+        cat: 'urban',
+        region: '인천',
+        city: '인천 남동구',
+        name: '인천대공원',
+        alias: '인천 대표 도심 숲 · 벚꽃 터널 & 수목원 · 습지원',
+        lat: 37.45927,
+        lng: 126.75051,
+        address: '인천광역시 남동구 무네미로 236',
+        specs: '인천 2호선 인천대공원역 · 무료 입장 · 수목원 · 어린이동물원',
+        summary: '관모산과 상아산 자락 266만㎡에 펼쳐진 인천 최대의 자연 친화 대공원입니다. 호수와 습지원, 인천수목원, 목재문화체험장, 벚꽃길과 메타세쿼이아길이 어우러져 사계절 산책과 자전거 나들이 명소로 사랑받습니다.',
+        tips: [
+          '인천 지하철 2호선 인천대공원역에서 내리면 남문까지 도보 5분 이내로 매우 가깝습니다.',
+          '봄철 1.2km에 달하는 대형 벚꽃 터널과 가을철 단풍길·억새 습지원 산책이 백미입니다.',
+          '공원 내 자전거 대여소와 어린이동물원, 캠핑장(사전 예약)이 잘 갖춰져 있습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '송원식당',
+            area: '인천 중구',
+            menu: '밴댕이회 · 밴댕이무침',
+            desc: '48년 업력을 자랑하며 2025년 중소벤처기업부 백년가게로 신규 선정된 인천 대표 노포입니다.'
+          }
+        ],
+        nearby: [
+          { name: '소래습지생태공원', desc: '차로 15분 거리에 있어 갯벌과 풍차, 염전 산책로를 함께 둘러볼 수 있습니다.' },
+          { name: '인천 자유공원 & 차이나타운', desc: '우리나라 최초의 서구식 근대 공원인 자유공원과 개항장 거리로 연계하기 좋습니다.' }
+        ]
+      },
+      {
+        id: 'pk_paldal',
+        num: 15,
+        cat: 'urban',
+        region: '경기',
+        city: '경기 수원시',
+        name: '수원 팔달공원 (수원 화성)',
+        alias: '유네스코 세계유산 수원 화성 · 서장대 & 효행공원 권역',
+        lat: 37.27222,
+        lng: 127.00833,
+        address: '경기도 수원시 팔달구 장안동 1-2 일원 (팔달산·수원 화성)',
+        specs: '유네스코 세계유산 · 팔달산 서장대 · 행궁동 · 야경 성곽길',
+        summary: '정조 대왕의 효심이 깃든 수원 화성과 팔달산 정상 서장대 일대를 품은 도심 역사 공원입니다. 완만한 숲길과 성곽을 따라 걸으며 수원 시내 전경과 아름다운 성곽 야경, 행궁동 골목 문화를 한 번에 즐길 수 있습니다.',
+        tips: [
+          '화성행궁에서 출발해 팔달산 서장대~화서문~장안문으로 이어지는 성곽 산책 코스가 가장 인기입니다.',
+          '해 질 녘 성곽 조명이 켜지면 방화수류정과 용연 일대가 환상적인 야경 명소로 변신합니다.',
+          '팔달문 시장(지동시장·통닭거리)이 바로 아래에 있어 도보로 먹거리 투어를 이어갈 수 있습니다.'
+        ],
+        centuryShops: [
+          {
+            name: '진천식당',
+            area: '경기 수원시 팔달구',
+            menu: '한식 · 국밥',
+            desc: '국민추천제로 중소벤처기업부 백년가게에 선정된 수원 팔달구 대표 노포입니다.'
+          },
+          {
+            name: '호남순대 · 입주집',
+            area: '경기 수원시 팔달구 팔달문로',
+            menu: '순대국 · 순대곱창볶음',
+            desc: '팔달문 인근 지동·팔달로에서 오랜 전통을 이어온 수원 백년가게 음식점들입니다.'
+          }
+        ],
+        nearby: [
+          { name: '방화수류정 & 용연', desc: '조선 건축의 백미로 꼽히는 정자와 연못 피크닉 명소입니다.' },
+          { name: '수원 화성행궁 & 행리단길', desc: '역사 유적 관람과 감성 카페·공방 투어를 함께 즐길 수 있습니다.' }
+        ]
+      }
+    ];
+
+    const CURATED_COURSES = [
+      {
+        id: 'course_east_mountains',
+        title: '강원 동해안 · 백두대간 명산 일주',
+        duration: '2박 3일 · 산·바다·호수 완주',
+        color: '#059669',
+        desc: '설악산과 낙산 해안에서 시작해 오대산 전나무숲길과 강릉 경포도립공원까지 강원 동해안의 대표 절경을 잇는 클래식 코스입니다.',
+        spotIds: ['pk_seoraksan', 'pk_naksan', 'pk_odaesan', 'pk_gyeongpo']
+      },
+      {
+        id: 'course_metro_heritage',
+        title: '수도권 성곽 · 대공원 주말 나들이',
+        duration: '1박 2일 · 가족·연인 추천',
+        color: '#2563eb',
+        desc: '북한산과 유네스코 세계유산 남한산성, 서울대공원, 수원 팔달공원(화성)까지 수도권의 자연과 역사 공원을 알차게 누비는 코스입니다.',
+        spotIds: ['pk_bukhansan', 'pk_namhansanseong', 'pk_seoulgrandpark', 'pk_paldal']
+      },
+      {
+        id: 'course_valley_cave',
+        title: '강원 영서 · 남부 계곡 & 동굴 힐링',
+        duration: '2박 3일 · 숲길·동굴·고원',
+        color: '#d97706',
+        desc: '가평 명지산과 홍천 공작산 수타사, 원주 치악산을 거쳐 삼척 대이동굴(환선굴)과 태백산국립공원으로 이어지는 깊은 숲 힐링 코스입니다.',
+        spotIds: ['pk_myeongjisan', 'pk_gongjaksan', 'pk_chiaksan', 'pk_daeiri', 'pk_taebaeksan']
+      }
+    ];
+
+    const STORAGE_KEY = 'korea_theme_travel_myplan_v4_1_parks_mg';
+    const HOSTED_URL = 'https://deahoonkim-ai.github.io/theme-travel/4-1-parks-metro-gangwon.html';
+
+    const state = {
+      activeTab: 'explore',
+      selectedCategory: 'all',
+      selectedRegion: 'all',
+      searchQuery: '',
+      onlyCentury: false,
+      selectedSpotId: 'pk_seoraksan',
+      detailTab: 'overview',
+      myPlan: [],
+      activeCourseIds: null,
+      activeCourseLabel: ''
+    };
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          state.myPlan = parsed.filter(id => SPOTS.some(s => s.id === id));
+        }
+      }
+    } catch (e) {
+      state.myPlan = [];
+    }
+
+    function saveMyPlan() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.myPlan));
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+    }
+
+    const map = L.map('map', {
+      center: [37.56, 127.95],
+      zoom: 8,
+      zoomControl: true
+    });
+
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 18,
+      attribution: 'Tiles &copy; Esri — Esri, HERE, Garmin, Intermap, USGS, METI/NASA'
+    }).addTo(map);
+
+    const markers = {};
+    let routeLayer = null;
+
+    function createMarkerIcon(spot, isActive) {
+      const cat = CATEGORIES[spot.cat];
+      return L.divIcon({
+        className: 'custom-div-icon',
+        html: `<div class="custom-marker ${isActive ? 'active' : ''}" style="background-color:${cat.color};">${spot.num}</div>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      });
+    }
+
+    SPOTS.forEach(spot => {
+      const marker = L.marker([spot.lat, spot.lng], {
+        icon: createMarkerIcon(spot, spot.id === state.selectedSpotId)
+      }).addTo(map);
+
+      marker.bindTooltip(`${spot.num}. ${spot.name}`, {
+        direction: 'top',
+        offset: [0, -14]
+      });
+
+      marker.on('click', () => {
+        selectSpot(spot.id, true);
+      });
+
+      markers[spot.id] = marker;
+    });
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(successMsg);
+        }).catch(() => {
+          fallbackCopy(text, successMsg);
+        });
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg);
+      } catch (e) {
+        showToast('복사에 실패했습니다. 텍스트를 직접 선택해 주세요.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function getFilteredSpots() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return SPOTS.filter(spot => {
+        if (state.selectedCategory !== 'all' && spot.cat !== state.selectedCategory) return false;
+        if (state.selectedRegion !== 'all' && spot.region !== state.selectedRegion) return false;
+        if (state.onlyCentury && spot.centuryShops.length === 0) return false;
+        if (q) {
+          const hay = [
+            spot.name,
+            spot.alias,
+            spot.city,
+            spot.address,
+            spot.summary,
+            spot.specs,
+            ...spot.centuryShops.map(c => c.name + ' ' + c.menu)
+          ].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderCategoryChips() {
+      const container = document.getElementById('categoryFilters');
+      const counts = { all: SPOTS.length };
+      Object.keys(CATEGORIES).forEach(key => {
+        counts[key] = SPOTS.filter(s => s.cat === key).length;
+      });
+
+      const allActive = state.selectedCategory === 'all';
+      let html = `<button type="button" data-cat="all" class="cat-chip px-2.5 py-1 rounded-full text-xs font-semibold transition ${allActive ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">전체 ${counts.all}</button>`;
+
+      Object.entries(CATEGORIES).forEach(([key, cfg]) => {
+        const active = state.selectedCategory === key;
+        html += `<button type="button" data-cat="${key}" class="cat-chip inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition border ${active ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}" style="${active ? `background-color:${cfg.color};` : ''}">
+          <span class="w-2 h-2 rounded-full" style="background-color:${active ? '#ffffff' : cfg.color};"></span>
+          <span>${cfg.label} ${counts[key]}</span>
+        </button>`;
+      });
+
+      container.innerHTML = html;
+      container.querySelectorAll('.cat-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedCategory = btn.dataset.cat;
+          renderAll();
+        });
+      });
+    }
+
+    function renderSpotList() {
+      const filtered = getFilteredSpots();
+      document.getElementById('resultCountText').textContent = `${filtered.length}곳 표시 중`;
+
+      const visibleIds = new Set(filtered.map(s => s.id));
+      SPOTS.forEach(spot => {
+        const marker = markers[spot.id];
+        if (visibleIds.has(spot.id)) {
+          if (!map.hasLayer(marker)) marker.addTo(map);
+          marker.setIcon(createMarkerIcon(spot, spot.id === state.selectedSpotId));
+        } else {
+          if (map.hasLayer(marker)) map.removeLayer(marker);
+        }
+      });
+
+      const listEl = document.getElementById('spotList');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="py-10 text-center text-xs text-slate-500">조건에 맞는 공원이 없습니다. 검색어나 필터를 조정해 보세요.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(spot => {
+        const cat = CATEGORIES[spot.cat];
+        const isSelected = spot.id === state.selectedSpotId;
+        const inPlan = state.myPlan.includes(spot.id);
+
+        return `
+          <div data-spot-id="${spot.id}" class="spot-card p-3 rounded-xl border transition cursor-pointer ${isSelected ? 'border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500/30' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-start gap-2.5 min-w-0">
+                <span class="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5" style="background-color:${cat.color};">${spot.num}</span>
+                <div class="min-w-0">
+                  <h3 class="text-sm font-bold text-slate-900 truncate">${spot.name}</h3>
+                  <div class="flex items-center flex-wrap gap-1.5 mt-0.5">
+                    <span class="text-[11px] font-medium text-slate-500">${spot.city}</span>
+                    ${spot.centuryShops.length > 0 ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold">백년가게 ${spot.centuryShops.length}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+              <button type="button" data-plan-toggle="${spot.id}" class="plan-toggle-btn px-2 py-1 rounded-lg text-[11px] font-semibold shrink-0 border transition ${inPlan ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'}">
+                ${inPlan ? '담김 ✓' : '+ 담기'}
+              </button>
+            </div>
+            <p class="mt-2 text-xs text-slate-600 line-clamp-2 leading-relaxed">${spot.summary}</p>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.spot-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.plan-toggle-btn')) return;
+          selectSpot(card.dataset.spotId, true);
+          closeMobileSidebar();
+        });
+      });
+
+      listEl.querySelectorAll('.plan-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleMyPlan(btn.dataset.planToggle);
+        });
+      });
+    }
+
+    function renderDetailCard() {
+      const card = document.getElementById('detailCard');
+      const spot = SPOTS.find(s => s.id === state.selectedSpotId);
+      if (!spot) {
+        card.classList.add('hidden');
+        return;
+      }
+
+      const cat = CATEGORIES[spot.cat];
+      card.classList.remove('hidden');
+      document.getElementById('detailTopBar').style.backgroundColor = cat.color;
+
+      const catBadge = document.getElementById('detailCatBadge');
+      catBadge.textContent = `${cat.label} #${spot.num}`;
+      catBadge.style.backgroundColor = cat.color;
+
+      document.getElementById('detailRegionText').textContent = spot.city;
+      document.getElementById('detailName').textContent = spot.name;
+
+      const aliasEl = document.getElementById('detailAlias');
+      if (spot.alias) {
+        aliasEl.textContent = spot.alias;
+        aliasEl.classList.remove('hidden');
+      } else {
+        aliasEl.classList.add('hidden');
+      }
+
+      document.getElementById('detailCenturyBadge').textContent = spot.centuryShops.length;
+      document.getElementById('detailNearbyBadge').textContent = spot.nearby.length;
+
+      document.querySelectorAll('.detail-tab').forEach(btn => {
+        const active = btn.dataset.dtab === state.detailTab;
+        btn.className = `detail-tab py-1.5 rounded-lg transition ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+      });
+
+      const contentEl = document.getElementById('detailContent');
+      if (state.detailTab === 'overview') {
+        contentEl.innerHTML = `
+          <div class="space-y-3 pt-1">
+            <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-100 text-[12px] font-semibold text-emerald-900">
+              ${spot.specs}
+            </div>
+            <p class="text-slate-700 leading-relaxed">${spot.summary}</p>
+            <div class="p-3 rounded-xl bg-amber-50/80 border border-amber-200/70 space-y-1.5">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-600"></i>
+                <span>실전 방문 팁</span>
+              </div>
+              <ul class="space-y-1 text-xs text-slate-700 list-disc pl-4 leading-relaxed">
+                ${spot.tips.map(t => `<li>${t}</li>`).join('')}
+              </ul>
+            </div>
+            <div class="pt-1 text-xs text-slate-500 space-y-1">
+              <div class="flex items-start gap-1.5">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0"></i>
+                <span>${spot.address}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <i data-lucide="navigation" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                <span>위도 ${spot.lat.toFixed(5)}, 경도 ${spot.lng.toFixed(5)}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.detailTab === 'century') {
+        contentEl.innerHTML = `
+          <div class="space-y-2.5 pt-1">
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200/70 text-[11px] text-amber-900 leading-relaxed">
+              중소벤처기업부가 30년 이상 업력과 우수성을 공식 인증한 인근 <strong>백년가게</strong> 연계 정보입니다.
+            </div>
+            ${spot.centuryShops.map(shop => `
+              <div class="p-3 rounded-xl border border-slate-200 bg-white space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-slate-900 text-sm">${shop.name}</span>
+                  <span class="text-[11px] text-slate-500 shrink-0">${shop.area}</span>
+                </div>
+                <div class="text-xs font-semibold text-amber-700">대표 메뉴: ${shop.menu}</div>
+                <p class="text-xs text-slate-600 leading-relaxed">${shop.desc}</p>
+              </div>
+            `).join('')}
+            <a href="https://www.sbiz.or.kr/hdst/main/ohndMarketListSmba.do" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline pt-1">
+              <span>중소벤처기업부 백년가게 공식 포털 보기</span>
+              <i data-lucide="external-link" class="w-3 h-3"></i>
+            </a>
+          </div>
+        `;
+      } else {
+        contentEl.innerHTML = `
+          <div class="space-y-2.5 pt-1">
+            ${spot.nearby.map(item => `
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1">
+                <div class="font-bold text-slate-900 text-sm">${item.name}</div>
+                <p class="text-xs text-slate-600 leading-relaxed">${item.desc}</p>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      const inPlan = state.myPlan.includes(spot.id);
+      const planBtn = document.getElementById('detailPlanBtn');
+      planBtn.innerHTML = inPlan
+        ? '<i data-lucide="check" class="w-4 h-4"></i><span>내 코스에서 빼기</span>'
+        : '<i data-lucide="plus" class="w-4 h-4"></i><span>내 코스에 담기</span>';
+      planBtn.className = `flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 ${inPlan ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'}`;
+
+      document.getElementById('detailMapLink').href = `https://www.google.com/maps/search/?api=1&query=${spot.lat},${spot.lng}`;
+      lucide.createIcons();
+    }
+
+    function renderCourses() {
+      const el = document.getElementById('courseList');
+      el.innerHTML = CURATED_COURSES.map(course => {
+        const spots = course.spotIds.map(id => SPOTS.find(s => s.id === id)).filter(Boolean);
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5 hover:border-emerald-300 transition">
+            <div>
+              <div class="text-[11px] font-bold" style="color:${course.color};">${course.duration}</div>
+              <h3 class="text-sm font-bold text-slate-900 mt-0.5">${course.title}</h3>
+              <p class="text-xs text-slate-600 mt-1 leading-relaxed">${course.desc}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1 text-[11px] text-slate-700">
+              ${spots.map((s, idx) => `
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 font-medium">${s.name.replace('국립공원', '').replace('도립공원', '').replace('군립공원', '')}</span>
+                ${idx < spots.length - 1 ? '<span class="text-slate-400">→</span>' : ''}
+              `).join('')}
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" data-view-course="${course.id}" class="view-course-btn flex-1 py-2 rounded-lg text-xs font-semibold text-white transition" style="background-color:${course.color};">지도에서 경로 보기</button>
+              <button type="button" data-copy-course="${course.id}" class="copy-course-btn px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">내 코스로 담기</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      el.querySelectorAll('.view-course-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const course = CURATED_COURSES.find(c => c.id === btn.dataset.viewCourse);
+          if (!course) return;
+          drawRoute(course.spotIds, course.color, course.title);
+          closeMobileSidebar();
+        });
+      });
+
+      el.querySelectorAll('.copy-course-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const course = CURATED_COURSES.find(c => c.id === btn.dataset.copyCourse);
+          if (!course) return;
+          course.spotIds.forEach(id => {
+            if (!state.myPlan.includes(id)) state.myPlan.push(id);
+          });
+          saveMyPlan();
+          renderAll();
+          showToast(`'${course.title}' 공원을 내 코스에 담았습니다.`);
+        });
+      });
+    }
+
+    function renderMyPlan() {
+      document.getElementById('headerPlanCount').textContent = state.myPlan.length;
+      document.getElementById('tabPlanCount').textContent = state.myPlan.length;
+
+      const listEl = document.getElementById('myPlanList');
+      if (state.myPlan.length === 0) {
+        listEl.innerHTML = `
+          <div class="py-12 text-center space-y-2">
+            <p class="text-xs sm:text-sm font-semibold text-slate-700">아직 담은 공원이 없습니다</p>
+            <p class="text-xs text-slate-500">탐색 탭에서 <strong>+ 담기</strong>를 누르거나<br/>추천 코스를 불러와 나만의 동선을 만들어 보세요.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = state.myPlan.map((id, idx) => {
+        const spot = SPOTS.find(s => s.id === id);
+        if (!spot) return '';
+        const cat = CATEGORIES[spot.cat];
+        return `
+          <div class="p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2">
+            <button type="button" data-goto-spot="${spot.id}" class="goto-plan-spot flex items-center gap-2.5 min-w-0 text-left">
+              <span class="w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background-color:${cat.color};">${idx + 1}</span>
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-slate-900 truncate">${spot.name}</div>
+                <div class="text-[11px] text-slate-500">${spot.city}</div>
+              </div>
+            </button>
+            <button type="button" data-remove-plan="${spot.id}" class="remove-plan-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0" aria-label="코스에서 제거">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.goto-plan-spot').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectSpot(btn.dataset.gotoSpot, true);
+          closeMobileSidebar();
+        });
+      });
+
+      listEl.querySelectorAll('.remove-plan-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          toggleMyPlan(btn.dataset.removePlan);
+        });
+      });
+
+      lucide.createIcons();
+    }
+
+    function drawRoute(spotIds, color, label) {
+      clearRoute();
+      const pts = spotIds.map(id => SPOTS.find(s => s.id === id)).filter(Boolean);
+      if (pts.length === 0) return;
+
+      pts.forEach(s => {
+        if (!map.hasLayer(markers[s.id])) markers[s.id].addTo(map);
+      });
+
+      const latlngs = pts.map(s => [s.lat, s.lng]);
+      routeLayer = L.polyline(latlngs, {
+        color: color || '#059669',
+        weight: 4,
+        opacity: 0.85,
+        dashArray: '8 6'
+      }).addTo(map);
+
+      map.fitBounds(routeLayer.getBounds(), { padding: [55, 55] });
+      state.activeCourseIds = spotIds;
+      state.activeCourseLabel = label;
+
+      const banner = document.getElementById('courseBanner');
+      document.getElementById('courseBannerText').textContent = `${label} (${pts.length}곳 연결)`;
+      banner.classList.remove('hidden');
+
+      selectSpot(pts[0].id, false);
+    }
+
+    function clearRoute() {
+      if (routeLayer) {
+        map.removeLayer(routeLayer);
+        routeLayer = null;
+      }
+      state.activeCourseIds = null;
+      state.activeCourseLabel = '';
+      document.getElementById('courseBanner').classList.add('hidden');
+    }
+
+    function selectSpot(spotId, flyTo) {
+      state.selectedSpotId = spotId;
+      const spot = SPOTS.find(s => s.id === spotId);
+      if (spot && flyTo) {
+        map.flyTo([spot.lat, spot.lng], Math.max(map.getZoom(), 10), { duration: 0.6 });
+      }
+      renderSpotList();
+      renderDetailCard();
+    }
+
+    function toggleMyPlan(spotId) {
+      const idx = state.myPlan.indexOf(spotId);
+      const spot = SPOTS.find(s => s.id === spotId);
+      if (idx >= 0) {
+        state.myPlan.splice(idx, 1);
+        showToast(`${spot ? spot.name : '공원'}을 내 코스에서 뺐습니다.`);
+      } else {
+        state.myPlan.push(spotId);
+        showToast(`${spot ? spot.name : '공원'}을 내 코스에 담았습니다.`);
+      }
+      saveMyPlan();
+      renderAll();
+    }
+
+    function switchSidebarTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.sidebar-tab').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = `sidebar-tab py-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 transition ${active ? 'border-slate-900 text-slate-900 bg-white' : 'border-transparent text-slate-500 hover:text-slate-800'}`;
+      });
+      document.getElementById('panel-explore').classList.toggle('hidden', tabName !== 'explore');
+      document.getElementById('panel-courses').classList.toggle('hidden', tabName !== 'courses');
+      document.getElementById('panel-myplan').classList.toggle('hidden', tabName !== 'myplan');
+    }
+
+    function openMobileSidebar() {
+      document.getElementById('sidebar').classList.remove('-translate-x-full');
+      document.getElementById('sidebarBackdrop').classList.remove('hidden');
+    }
+
+    function closeMobileSidebar() {
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      document.getElementById('sidebarBackdrop').classList.add('hidden');
+    }
+
+    function updateFilterButtons() {
+      const cBtn = document.getElementById('centuryToggle');
+      cBtn.className = `inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${state.onlyCentury ? 'bg-amber-100 border-amber-300 text-amber-900 font-semibold' : 'border-slate-200 bg-white text-slate-700 hover:bg-amber-50'}`;
+    }
+
+    function renderAll() {
+      renderCategoryChips();
+      updateFilterButtons();
+      renderSpotList();
+      renderDetailCard();
+      renderMyPlan();
+    }
+
+    // Event Listeners
+    document.querySelectorAll('.sidebar-tab').forEach(btn => {
+      btn.addEventListener('click', () => switchSidebarTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('.detail-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.detailTab = btn.dataset.dtab;
+        renderDetailCard();
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderSpotList();
+    });
+
+    document.getElementById('regionSelect').addEventListener('change', (e) => {
+      state.selectedRegion = e.target.value;
+      renderSpotList();
+    });
+
+    document.getElementById('centuryToggle').addEventListener('click', () => {
+      state.onlyCentury = !state.onlyCentury;
+      renderAll();
+    });
+
+    document.getElementById('detailPlanBtn').addEventListener('click', () => {
+      if (state.selectedSpotId) toggleMyPlan(state.selectedSpotId);
+    });
+
+    document.getElementById('closeDetailBtn').addEventListener('click', () => {
+      state.selectedSpotId = null;
+      renderSpotList();
+      renderDetailCard();
+    });
+
+    document.getElementById('resetViewBtn').addEventListener('click', () => {
+      clearRoute();
+      map.flyTo([37.56, 127.95], 8, { duration: 0.6 });
+    });
+
+    document.getElementById('headerPlanBtn').addEventListener('click', () => {
+      switchSidebarTab('myplan');
+      openMobileSidebar();
+    });
+
+    document.getElementById('showMyPlanRouteBtn').addEventListener('click', () => {
+      if (state.myPlan.length === 0) {
+        showToast('내 코스에 공원을 먼저 담아 주세요.');
+        return;
+      }
+      drawRoute(state.myPlan, '#0f172a', '나만의 공원 여행 코스');
+      closeMobileSidebar();
+    });
+
+    document.getElementById('clearMyPlanBtn').addEventListener('click', () => {
+      if (state.myPlan.length === 0) return;
+      state.myPlan = [];
+      saveMyPlan();
+      clearRoute();
+      renderAll();
+      showToast('내 코스를 모두 비웠습니다.');
+    });
+
+    document.getElementById('clearCourseBannerBtn').addEventListener('click', clearRoute);
+    document.getElementById('mobileMenuBtn').addEventListener('click', openMobileSidebar);
+    document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
+
+    const embedSnippet = `<div style="max-width: 100%; margin: 20px auto;">
+  <div style="position: relative; width: 100%; height: 760px; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);">
+    <iframe src="${HOSTED_URL}" title="수도권·강원권 공원 여행 인터랙티브 지도" width="100%" height="100%" style="border: 0; display: block;" loading="lazy" allowfullscreen></iframe>
+  </div>
+  <div style="text-align: right; margin-top: 10px;">
+    <a href="${HOSTED_URL}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 8px 14px; background: #0f172a; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; border-radius: 8px;">🗺️ 큰 화면으로 지도 보기 ↗</a>
+  </div>
+</div>`;
+
+    document.getElementById('embedCodeTextarea').value = embedSnippet;
+
+    document.getElementById('openShareBtn').addEventListener('click', () => {
+      document.getElementById('shareModal').classList.remove('hidden');
+    });
+
+    document.getElementById('closeShareBtn').addEventListener('click', () => {
+      document.getElementById('shareModal').classList.add('hidden');
+    });
+
+    document.getElementById('shareModal').addEventListener('click', (e) => {
+      if (e.target.id === 'shareModal') {
+        document.getElementById('shareModal').classList.add('hidden');
+      }
+    });
+
+    document.getElementById('copyUrlBtn').addEventListener('click', () => {
+      copyText(HOSTED_URL, 'GitHub Pages 주소를 복사했습니다.');
+    });
+
+    document.getElementById('copyEmbedBtn').addEventListener('click', () => {
+      copyText(embedSnippet, '티스토리 임베드 HTML 코드를 복사했습니다.');
+    });
+
+    renderCourses();
+    renderAll();
+    lucide.createIcons();
+  </script>
+</body>
+</html>
